@@ -185,6 +185,11 @@ def summarize_video(kind: str, name: str, srcs: list[Path], outs: list[Path], be
                       bits(change, human_size(after), name_bit), outs, srcs)
     if name == "GIF":
         return Result("GIF created", bits(out_dims, extra, human_size(after), o0.name), outs, srcs)
+    if name == "Join":
+        return Result(f"Joined {len(srcs)} videos", bits(length, out_dims, human_size(after), o0.name), outs, srcs)
+    if name == "Edit":
+        change = f"{i0.size_text} → {out_dims}" if i0 and i0.size_text != out_dims else out_dims
+        return Result("Edited", bits(change, extra, length, human_size(after), o0.name), outs, srcs)
     if name == "Volume":
         return Result("Volume changed", bits(extra, length, human_size(after), o0.name), outs, srcs)
     if name == "Mute":

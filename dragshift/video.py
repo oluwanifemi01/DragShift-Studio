@@ -504,9 +504,11 @@ def to_gif(src: str | Path, ctl: Control, start: float = 0.0, length: float | No
 
 
 # ---------------------------------------------------------------- frames
-def grab_frame(src: str | Path, t: float, width: int | None = None) -> bytes:
-    """One frame as PNG bytes (fast keyframe seek, then decode to the exact time)."""
-    vf = ["-vf", f"scale={int(width)}:-2"] if width else []
+def grab_frame(src: str | Path, t: float, width: int | None = None, filters: str = "") -> bytes:
+    """One frame as PNG bytes (fast keyframe seek, then decode to the exact time).
+    `filters` (an ffmpeg filter chain) is applied before scaling, e.g. for an edit preview."""
+    chain = [f for f in (filters, f"scale={int(width)}:-2" if width else "") if f]
+    vf = ["-vf", ",".join(chain)] if chain else []
     r = subprocess.run([ffmpeg_exe(), "-hide_banner", "-nostdin", "-loglevel", "error",
                         "-ss", f"{max(0.0, t):.3f}", "-i", str(src), "-frames:v", "1", *vf,
                         "-f", "image2pipe", "-c:v", "png", "-"],
