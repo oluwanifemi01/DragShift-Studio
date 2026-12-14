@@ -50,7 +50,9 @@ def test_menu_rings_for_video(qapp, clip):
     from dragshift.app import DragShiftApp
     rings = DragShiftApp.build_rings(None, [str(clip)])
     assert [i.label for i in rings["Convert"]] == ["WEBM", "MOV", "GIF", "MP3", "M4A"]
-    assert [i.label for i in rings["Tools"]] == ["Compress", "Trim", "Resize", "GIF", "Mute", "Frame"]
+    assert [i.label for i in rings["Tools"]] == ["Compress", "Trim", "Edit", "Resize", "GIF", "Mute", "Frame"]
+    two = DragShiftApp.build_rings(None, [str(clip), str(clip)])
+    assert [i.label for i in two["Tools"]][0] == "Join"          # only offered for several videos
 
 
 def test_trim_window_drag_and_save(qapp, clip):

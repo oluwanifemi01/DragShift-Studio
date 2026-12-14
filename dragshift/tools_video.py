@@ -53,8 +53,8 @@ def call_async(tag, fn: Callable[[], object], on_done: Callable[[object, object]
     QThreadPool.globalInstance().start(keep(job))
 
 
-def frame_image(path: Path, t: float, width: int) -> QImage | None:
-    img = QImage.fromData(video.grab_frame(path, t, width))
+def frame_image(path: Path, t: float, width: int, filters: str = "") -> QImage | None:
+    img = QImage.fromData(video.grab_frame(path, t, width, filters))
     return None if img.isNull() else img
 
 
@@ -65,6 +65,7 @@ class FrameLoader(QObject):
     def __init__(self, path: Path, duration: float, width: int = PREVIEW_WIDTH, parent=None):
         super().__init__(parent)
         self.path, self.duration, self.width = path, duration, width
+        self.filters = ""          # ffmpeg filters applied to previews (the Edit window's look)
         self._busy = False
         self._want: float | None = None
         self._alive = True
@@ -82,7 +83,8 @@ class FrameLoader(QObject):
     def _start(self):
         t, self._want = self._want, None
         self._busy = True
-        call_async(t, lambda: frame_image(self.path, t, self.width), self._done)
+        f = self.filters
+        call_async(t, lambda: frame_image(self.path, t, self.width, f), self._done)
 
     def _done(self, _t, img):
         self._busy = False

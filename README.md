@@ -30,6 +30,8 @@ The only time the app touches the internet is when you click a link yourself. Fo
 - **Trim**: a big preview over a thumbnail timeline with drag handles. Saving is instant by default (the cut starts on the nearest keyframe); tick *Exact frame* for a frame-accurate cut.
 - **GIF**: pick the part of the video, the frame rate (10–24 fps) and the width (320–800 px), with a palette built for each GIF so colours stay clean.
 - **Resize** to 2160p, 1440p, 1080p, 720p, 540p, 480p or 360p (only sizes smaller than the original are offered).
+- **Join** several videos into one: select them all, drag, and pick **Join**. Put the clips in any order (drag or use the arrows). Clips that already match are joined instantly with no quality loss. Otherwise they're converted to match the first clip, with black bars instead of stretching, and silence added where a clip has no sound.
+- **Edit** with a live preview: rotate and flip, crop to **16:9**, **9:16** (Reels, TikTok, Shorts), **1:1** or **4:5**, change the speed from 0.25× to 4× (the sound keeps its natural pitch), adjust brightness, contrast and saturation, add a fade in or out, or remove the sound.
 - **Mute** removes the sound without re-encoding the picture. **Frame** saves any moment as a full-size PNG (← → step 0.1 s, Shift for 1 s).
 
 Video jobs show a **percentage** and a **Cancel** button. Cancelling stops at once and leaves no half-written files.
@@ -124,7 +126,7 @@ You can also right-click a file → **DragShift…**, use **Send to → DragShif
 | PDF | JPG or PNG (one per page), DOCX, TXT | Compress · **Split** (pick pages by clicking thumbnails or typing ranges like `1-3, 7, 10-`, saved as one PDF per range or all in one; or every N pages; or every page) · Rotate · Merge (drop several) · **Protect** (AES-256 password) · **Extract images** · Metadata |
 | Word (.docx) | PDF (uses Microsoft Word if it's installed, otherwise a built-in renderer), TXT | — |
 | Text (.txt, .md, .csv…) | PDF, DOCX | — |
-| Video (MP4, MOV, MKV, WEBM, AVI, M4V…) | MP4, WEBM, MOV, **GIF** (first 20 s), **MP3** / **M4A** (just the sound). MP4 ↔ MOV is instant when the codecs allow | **Compress** (by quality, or to fit a size limit such as 10 MB for Discord or 25 MB for email; picks a sensible resolution) · **Trim** (thumbnail timeline with handles; instant, or exact-frame) · **Resize** (1080p, 720p, 480p…) · **GIF** (pick the clip, frame rate and width) · **Mute** · **Frame** (save a still as PNG) |
+| Video (MP4, MOV, MKV, WEBM, AVI, M4V…) | MP4, WEBM, MOV, **GIF** (first 20 s), **MP3** / **M4A** (just the sound). MP4 ↔ MOV is instant when the codecs allow | **Compress** (by quality, or to fit a size limit such as 10 MB for Discord or 25 MB for email; picks a sensible resolution) · **Trim** (thumbnail timeline with handles; instant, or exact-frame) · **Edit** (rotate, flip, crop to 16:9 / 9:16 / 1:1 / 4:5, speed, colour, fades, remove sound) · **Join** (drop several; reorder, then join into one) · **Resize** (1080p, 720p, 480p…) · **GIF** (pick the clip, frame rate and width) · **Mute** · **Frame** (save a still as PNG) |
 | Audio (MP3, M4A, AAC, WAV, FLAC, OGG, OPUS, WMA, AIFF…) | MP3, M4A, WAV, FLAC, OGG | **Compress** (quality presets including mono Voice, or fit a size limit) · **Trim** (waveform timeline, no quality loss) · **Volume** (even out, or ±3 / ±6 dB without distortion) |
 
 **Settings** (tray menu): trigger key (Shift, Ctrl or Alt), where results go (next to the original or a `DragShift` subfolder), JPG/WebP quality, PDF → image resolution, and start at login.
@@ -148,7 +150,7 @@ Every push runs these jobs on GitHub's Windows, Mac and Linux machines:
 
 DragShift Studio is based on **[DragShift](https://github.com/llamaboi55/DragShift)**, created by **llamaboi55**. The radial menu, the liquid-glass rendering, the image, PDF and document tools, and the cross-platform build and test setup all come from that project. Thank you for making it open source.
 
-What DragShift Studio adds: the video and audio tools (with bundled [ffmpeg](https://ffmpeg.org) through [`imageio-ffmpeg`](https://github.com/imageio/imageio-ffmpeg)), progress and cancel for long jobs, and page-range PDF splitting.
+What DragShift Studio adds: the video tools (including joining and light editing), the audio tools (with bundled [ffmpeg](https://ffmpeg.org) through [`imageio-ffmpeg`](https://github.com/imageio/imageio-ffmpeg)), progress and cancel for long jobs, and page-range PDF splitting.
 
 [MIT](LICENSE): free to use, modify and share. The original copyright notice is kept in the license.
 

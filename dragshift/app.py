@@ -19,6 +19,7 @@ from .radial import Item, RadialMenu
 from .settings import Settings, SettingsWindow, WelcomeWindow, TRIGGERS
 from .toasts import ToastStack
 from . import audio, tools_audio
+from . import tools_video_edit, video_edit
 from .tools_pdf import SplitWindow
 from .trigger import DragShiftWatcher
 from .util import UserError, category, file_size, human_size, keep, release
@@ -33,7 +34,7 @@ IPC_NAME = ipc_name()
 GLYPHS = {"Compress": "⇲", "Metadata": "ⓘ", "Redact": "▮", "Crop": "⌗", "Edit": "☼",
           "Annotate": "✎", "Add BG": "▣", "Resize": "⤢", "Split": "✂", "Rotate": "⟳",
           "Merge": "⧉", "Protect": "⚿", "Extract": "⧈", "Trim": "✂", "GIF": "∞", "Mute": "⊘",
-          "Frame": "◫", "Volume": "♫"}
+          "Frame": "◫", "Volume": "♫", "Join": "⊕"}
 
 HINTS = {
     "Compress": "Shrink file size", "Metadata": "View · remove GPS", "Redact": "Hide private info",
@@ -49,13 +50,14 @@ FORMAT_HINTS = {"JPG": "Small, universal", "PNG": "Lossless · transparency", "W
 
 VIDEO_HINTS = {"Compress": "Shrink · fit a size limit", "Resize": "1080p · 720p · 480p",
                "Trim": "Cut start and end", "GIF": "Loop a short clip", "Mute": "Remove the sound",
-               "Frame": "Save a still image"}
+               "Frame": "Save a still image", "Edit": "Rotate · crop · speed · colour",
+               "Join": "Combine into one video"}
 VIDEO_FORMAT_HINTS = {"MP4": "Plays everywhere", "WEBM": "Open web format", "MOV": "Apple · editing",
                       "GIF": f"Loop · first {video.GIF_MAX_SECONDS} s", "MP3": "Sound only",
                       "M4A": "Sound only · smaller"}
 
 IMAGE_TOOLS = ["Compress", "Resize", "Crop", "Edit", "Annotate", "Redact", "Add BG", "Metadata"]
-VIDEO_TOOLS = ["Compress", "Trim", "Resize", "GIF", "Mute", "Frame"]
+VIDEO_TOOLS = ["Compress", "Trim", "Edit", "Resize", "GIF", "Mute", "Frame"]
 AUDIO_TOOLS = ["Compress", "Trim", "Volume"]
 AUDIO_HINTS = {"Compress": "Shrink · fit a size limit", "Trim": "Cut start and end",
                "Volume": "Even out · louder · quieter"}
@@ -268,7 +270,8 @@ class DragShiftApp(QObject):
             convert_items.append(Item(t, key=f"convert:{t}", hint=hint))
         rings: dict[str, list[Item]] = {"Convert": convert_items}
         if cat == "video":
-            rings["Tools"] = [Item(n, GLYPHS[n], key=f"tool:{n}", hint=VIDEO_HINTS[n]) for n in VIDEO_TOOLS]
+            names = (["Join"] if len(same) > 1 else []) + VIDEO_TOOLS
+            rings["Tools"] = [Item(n, GLYPHS[n], key=f"tool:{n}", hint=VIDEO_HINTS[n]) for n in names]
         elif cat == "audio":
             rings["Tools"] = [Item(n, GLYPHS[n], key=f"tool:{n}", hint=AUDIO_HINTS[n]) for n in AUDIO_TOOLS]
         elif cat == "image":
@@ -361,8 +364,9 @@ class DragShiftApp(QObject):
             return
         windows = {"Compress": tools_video.CompressVideoWindow, "Resize": tools_video.ResizeVideoWindow,
                    "Trim": tools_video.TrimWindow, "GIF": tools_video.GifWindow,
-                   "Frame": tools_video.FrameWindow}
-        many = name in ("Compress", "Resize")
+                   "Frame": tools_video.FrameWindow, "Edit": tools_video_edit.VideoEditWindow,
+                   "Join": tools_video_edit.JoinWindow}
+        many = name in ("Compress", "Resize", "Join")
         try:
             self.open_window(windows[name](paths if many else paths[0], self.notify))
         except UserError as e:
@@ -611,8 +615,11 @@ def selftest_video(d: Path) -> None:
     video.compress(clip, video.Control(), quality="Small")
     n = lambda *a, **k: None
     for w in (tools_video.TrimWindow(clip, n), tools_video.GifWindow(clip, n), tools_video.FrameWindow(clip, n),
-              tools_video.CompressVideoWindow([clip], n), tools_video.ResizeVideoWindow([clip], n)):
+              tools_video.CompressVideoWindow([clip], n), tools_video.ResizeVideoWindow([clip], n),
+              tools_video_edit.VideoEditWindow(clip, n), tools_video_edit.JoinWindow([clip, clip], n)):
         w.close()
+    video_edit.edit(clip, video.Control(), video_edit.EditSpec(rotate=90, crop="1:1", speed=2, fade_in=0.2))
+    video_edit.join([clip, clip], video.Control())
     QThreadPool.globalInstance().waitForDone(10000)   # preview frames still loading
     sound = video.extract_audio(clip, "MP3", video.Control())[0]
     for t in audio.targets_for(".mp3"):
