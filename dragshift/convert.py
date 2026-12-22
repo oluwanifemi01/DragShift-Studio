@@ -61,8 +61,9 @@ def open_preview(path: str | Path, max_side: int = 1400) -> Image.Image:
     return im
 
 
-def open_pdf(path: str | Path):
-    doc = fitz.open(path)
+def open_pdf(path: str | Path, in_memory: bool = False):
+    """`in_memory` leaves the file itself closed, so Windows can still move or rename it."""
+    doc = fitz.open("pdf", Path(path).read_bytes()) if in_memory else fitz.open(path)
     if doc.needs_pass:
         doc.close()
         raise UserError("This PDF is password-protected. Remove the password first.")
