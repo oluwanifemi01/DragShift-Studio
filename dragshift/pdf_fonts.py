@@ -560,8 +560,11 @@ class FontBook:
             font = None
             for by_position in ((False, True) if ext in ("cff", "cid") else (False,)):     # keep what draws right
                 font = rebuild(buf, ext, self._gids.get((pno, name), {}), label, by_position=by_position)
-                font = self._checked(font, buf, ext, label, pno, name, by_position) \
-                    if font and self._plausible(font, pno, name) else None
+                try:
+                    font = self._checked(font, buf, ext, label, pno, name, by_position) \
+                        if font and self._plausible(font, pno, name) else None
+                except Exception:  # noqa: BLE001 - e.g. its maker doesn't allow embedding it again
+                    font = None
                 if font:
                     break
             if font and (best is None or font.glyph_count > best.glyph_count):
