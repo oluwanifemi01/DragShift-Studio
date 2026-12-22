@@ -8,7 +8,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from .convert import atomic_save, fitz, open_pdf
+from .convert import atomic_save, fitz, make_upright, open_pdf
 from .util import UserError, sibling
 
 Box = tuple[float, float, float, float]        # x0, y0, x1, y1 in points, page as displayed
@@ -31,16 +31,9 @@ class PageText:
 
 
 # ---------------------------------------------------------------- reading
-def _upright(doc) -> None:
-    """Bake page rotation in, so text, boxes and the preview all share one coordinate system."""
-    for page in doc:
-        if page.rotation:
-            page.remove_rotation()
-
-
 def open_upright(src: str | Path):
     doc = open_pdf(src)
-    _upright(doc)
+    make_upright(doc)
     return doc
 
 

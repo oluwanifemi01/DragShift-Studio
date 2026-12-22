@@ -116,7 +116,7 @@ def test_menus(qapp, pdf):
 
     def tools(*paths):
         return [i.label for i in DragShiftApp.build_rings(None, [str(p) for p in paths])["Tools"]]
-    assert tools(pdf) == ["Redact", "Compress", "Split", "Rotate", "Protect", "Extract", "Metadata"]
+    assert tools(pdf) == ["Edit text", "Redact", "Compress", "Split", "Rotate", "Protect", "Extract", "Metadata"]
     assert tools(pdf, pdf) == ["Merge", "Compress", "Split", "Rotate", "Extract"]
     locked = imaging.protect_pdf(pdf, "pw12")
     assert list(DragShiftApp.build_rings(None, [str(locked)])) == ["Tools"] and tools(locked) == ["Unlock"]

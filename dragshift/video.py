@@ -56,7 +56,7 @@ class Control:
         a, b = self._span
         value = a + (b - a) * max(0.0, min(1.0, frac))
         pct = int(value * 100)
-        if pct != self._last and self.on_progress:   # at most ~100 updates per job
+        if pct > self._last and self.on_progress:    # at most ~100 updates per job, never backwards
             self._last = pct
             self.on_progress(value)
 

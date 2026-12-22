@@ -61,12 +61,31 @@ def open_preview(path: str | Path, max_side: int = 1400) -> Image.Image:
     return im
 
 
-def open_pdf(path: str | Path):
-    doc = fitz.open(path)
+def open_pdf(path: str | Path, in_memory: bool = False):
+    """`in_memory` leaves the file itself closed, so Windows can still move or rename it."""
+    doc = fitz.open("pdf", Path(path).read_bytes()) if in_memory else fitz.open(path)
     if doc.needs_pass:
         doc.close()
         raise UserError("This PDF is password-protected. Remove the password first.")
     return doc
+
+
+def make_upright(doc) -> None:
+    """Bake page rotation in, so text, boxes and previews all share one coordinate system."""
+    try:
+        _make_upright(doc)
+    except Exception as e:
+        raise UserError("This PDF is damaged, so it can't be edited. Printing it to a new PDF may repair it.") from e
+
+
+def _make_upright(doc) -> None:
+    turned = [p for p in doc if p.rotation]
+    # hand-drawn comments can't be turned along with the page, so make them part of it first
+    fixed = (fitz.PDF_ANNOT_LINE, fitz.PDF_ANNOT_POLY_LINE, fitz.PDF_ANNOT_POLYGON, fitz.PDF_ANNOT_INK)
+    if any(a.type[0] in fixed for p in turned for a in p.annots() or []):
+        doc.bake(annots=True, widgets=False)
+    for n in [p.number for p in turned]:
+        doc[n].remove_rotation()
 
 
 def flatten(im: Image.Image, bg=(255, 255, 255)) -> Image.Image:

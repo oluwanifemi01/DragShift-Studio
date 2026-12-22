@@ -5,6 +5,7 @@ PyMuPDF>=1.26,<2  # 2.0-2.3 shift the rest of a line when text is removed (tests
 numpy>=1.26
 python-docx>=1.1
 imageio-ffmpeg>=0.5
+fonttools>=4.50
 pywin32>=306; sys_platform == "win32"
 pyobjc-framework-Cocoa>=10; sys_platform == "darwin"
 pyobjc-framework-Quartz>=10; sys_platform == "darwin"
