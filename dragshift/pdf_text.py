@@ -782,9 +782,13 @@ class PdfText:
             page.add_redact_annot(fitz.Rect(x0 + pad, y - 0.35 * size, x1 - pad, y - 0.15 * size), fill=False)
         page.apply_redactions(images=fitz.PDF_REDACT_IMAGE_NONE, graphics=fitz.PDF_REDACT_LINE_ART_NONE,
                               text=fitz.PDF_REDACT_TEXT_REMOVE)
-        left = [ln["from"] for ln in page.get_links()]
-        for ln in links:       # removing text also drops links over it; put them back
-            if not any(ln["from"] == r for r in left):
+        # removing text also drops the links over it: put those back, and only those
+        band = fitz.Rect(min(g.x for g in glyphs), min(g.y - g.size for g in glyphs),
+                         max(g.x + g.advance for g in glyphs), max(g.y + 0.3 * g.size for g in glyphs))
+        over = [ln for ln in links if ln["from"].intersects(band)]
+        left = {tuple(round(v) for v in ln["from"]) for ln in page.get_links()} if over else set()
+        for ln in over:
+            if tuple(round(v) for v in ln["from"]) not in left:
                 try:
                     page.insert_link(ln)
                 except Exception:  # noqa: BLE001 - an odd link target isn't worth failing the edit

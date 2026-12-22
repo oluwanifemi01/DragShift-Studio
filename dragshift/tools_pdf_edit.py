@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, QThreadPool, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QIcon, QImage, QKeySequence, QPainter, QPen, QPixmap, QShortcut, QTextCursor
-from PySide6.QtWidgets import (QCheckBox, QColorDialog, QDoubleSpinBox, QFrame, QHBoxLayout, QLabel, QLineEdit,
+from PySide6.QtWidgets import (QApplication, QCheckBox, QColorDialog, QDoubleSpinBox, QFrame, QHBoxLayout, QLabel, QLineEdit,
                                QListWidget, QListWidgetItem, QMessageBox, QPlainTextEdit, QPushButton, QScrollArea,
                                QWidget)
 
@@ -370,12 +370,15 @@ class PdfEditWindow(ToolWindow):
     # ---- changes
     def _apply(self, change) -> bool:
         steps = self.pdf.steps
+        QApplication.setOverrideCursor(Qt.WaitCursor)       # a crowded page can take a few seconds
         try:
             out = change()
         except UserError as e:
             self.msg.setText(str(e))
             self._draw()
             return False
+        finally:
+            QApplication.restoreOverrideCursor()
         if self.pdf.steps != steps:
             self.chosen = None
             self.msg.setText(self.explain(out))
