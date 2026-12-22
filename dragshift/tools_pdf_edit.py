@@ -11,8 +11,9 @@ from .convert import fitz
 from .pdf_fonts import INSTALLED, ORIGINAL, lookalike_kind
 from .pdf_text import Outcome, Paragraph, PdfText, Style, write_copy
 from .tools import ToolWindow
-from .tools_pdf import BATCH, GRID_QSS, _ThumbJob, placeholder
+from .tools_pdf import BATCH, _ThumbJob, placeholder
 from .util import UserError, keep, release
+from .widgets import button, icon_button, well
 
 ZOOMS = (0.75, 1.0, 1.25, 1.5, 2.0, 3.0)
 DRAG_AT = 5                    # pixels the mouse must travel before a click becomes a move
@@ -152,29 +153,37 @@ class PdfEditWindow(ToolWindow):
 
     # ---- layout
     def _button(self, text: str, tip: str, on_click, checkable: bool = False) -> QPushButton:
-        b = QPushButton(text)
-        b.setToolTip(tip)
-        b.setCheckable(checkable)
-        b.clicked.connect(on_click)
+        glyph, _, label = text.rpartition(":")
+        b = button(label, on_click, glyph, tip, checkable)
         b.setFocusPolicy(Qt.NoFocus)          # so a click doesn't close the typing box first
+        return b
+
+    def _icon(self, glyph: str, name: str, on_click) -> QPushButton:
+        b = icon_button(glyph, name, on_click)
+        b.setFocusPolicy(Qt.NoFocus)
         return b
 
     def _style_bar(self) -> QHBoxLayout:
         row = QHBoxLayout()
-        self.undo_btn = self._button("↶ Undo", "Undo (Ctrl/⌘ Z)", lambda: self.undo_change())
-        self.redo_btn = self._button("↷ Redo", "Redo", lambda: self.redo_change())
+        self.undo_btn = self._icon("undo", "Undo", lambda: self.undo_change())
+        self.redo_btn = self._icon("redo", "Redo", lambda: self.redo_change())
         self.size_box = QDoubleSpinBox()
         self.size_box.setRange(3, 200)
         self.size_box.setDecimals(1)
         self.size_box.setSuffix(" pt")
+        self.size_box.setSpecialValueText("Size")       # shown while nothing is chosen
+        self.size_box.setAccessibleName("Text size")
+        self.size_box.setMinimumWidth(100)
         self.size_box.setKeyboardTracking(False)
         self.bold_btn = self._button("B", "Bold", lambda on: self.restyle(Style(bold=on)), True)
         self.italic_btn = self._button("I", "Italic", lambda on: self.restyle(Style(italic=on)), True)
-        self.colour_btn = self._button("Colour", "Text colour", lambda: self._pick_colour())
-        self.delete_btn = self._button("Delete", "Delete the chosen text", lambda: self.delete_chosen())
-        self.add_btn = self._button("＋ Add text", "Then click where it should go", lambda on: self._set_adding(on), True)
-        zoom_out = self._button("−", "Zoom out", lambda: self._step_zoom(-1))
-        zoom_in = self._button("+", "Zoom in", lambda: self._step_zoom(1))
+        self.bold_btn.setStyleSheet("font-weight: 800; padding: 5px 11px;")
+        self.italic_btn.setStyleSheet("font-style: italic; padding: 5px 12px;")
+        self.colour_btn = self._button("palette:Colour", "Text colour", lambda: self._pick_colour())
+        self.delete_btn = self._icon("trash", "Delete the chosen text", lambda: self.delete_chosen())
+        self.add_btn = self._button("plus:Add text", "Then click where it should go", lambda on: self._set_adding(on), True)
+        zoom_out = self._icon("minus", "Zoom out", lambda: self._step_zoom(-1))
+        zoom_in = self._icon("plus", "Zoom in", lambda: self._step_zoom(1))
         self.zoom_label = QLabel()
         for w in (self.undo_btn, self.redo_btn):
             row.addWidget(w)
@@ -192,7 +201,7 @@ class PdfEditWindow(ToolWindow):
     def _find_bar(self) -> QHBoxLayout:
         row = QHBoxLayout()
         self.query, self.swap = QLineEdit(), QLineEdit()
-        self.query.setPlaceholderText("Find")
+        self.query.setPlaceholderText("Find in this PDF")
         self.swap.setPlaceholderText("Replace with")
         self.match_case = QCheckBox("Match case")
         row.addWidget(self.query, 1)
@@ -207,7 +216,7 @@ class PdfEditWindow(ToolWindow):
         self.thumbs = QListWidget()
         self.thumbs.setIconSize(PAGE_THUMB)
         self.thumbs.setFixedWidth(136)
-        self.thumbs.setStyleSheet(GRID_QSS)
+        self.thumbs.setObjectName("pages")
         for i in range(self.pdf.page_count):
             self.thumbs.addItem(QListWidgetItem(placeholder(i + 1), str(i + 1)))
         self.thumbs.setVisible(self.pdf.page_count > 1)
@@ -218,9 +227,8 @@ class PdfEditWindow(ToolWindow):
         self.area.setWidget(self.canvas)
         self.area.setAlignment(Qt.AlignCenter)
         self.area.setFrameShape(QFrame.NoFrame)
-        self.area.setStyleSheet("QScrollArea, QScrollArea > QWidget > QWidget { background: transparent; }")
         self.area.viewport().installEventFilter(self)
-        row.addWidget(self.area, 1)
+        row.addWidget(well(self.area), 1)
         return row
 
     def eventFilter(self, obj, e):
@@ -259,7 +267,7 @@ class PdfEditWindow(ToolWindow):
             locked = next((p.locked for p in self.paragraphs()), "")
             text = locked or "There's no text on this page to edit. If you can see words, the page is a picture (a scan)."
         if self.pdf.signed:
-            text = "⚠ This PDF is digitally signed. Editing it makes the signature invalid.  " + text
+            text = "This PDF is digitally signed. Editing it makes the signature invalid.  " + text
         self.msg.setText(text)
 
     def show_page(self, n: int):
@@ -297,6 +305,10 @@ class PdfEditWindow(ToolWindow):
             self.size_box.blockSignals(False)
             self.bold_btn.setChecked(look.font.bold)
             self.italic_btn.setChecked(look.font.italic)
+        else:
+            self.size_box.blockSignals(True)
+            self.size_box.setValue(self.size_box.minimum())
+            self.size_box.blockSignals(False)
         self.undo_btn.setEnabled(self.pdf.can_undo)
         self.redo_btn.setEnabled(self.pdf.can_redo)
         self.primary_btn.setEnabled(self.pdf.can_undo)

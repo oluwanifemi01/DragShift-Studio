@@ -103,7 +103,7 @@ def test_gif_window_limits(qapp, clip):
 def test_compress_window_estimates(qapp, clip):
     notes = Notes()
     w = tools_video.CompressVideoWindow([clip], notes)
-    assert "360p → 360p" in w.estimate.text()
+    assert w.estimate.text().startswith("360p  ·")
     w.mode.button(1).click()                     # fit a size limit
     assert w.res.button(0).text() == "Auto"
     assert not w.primary_btn.isEnabled()         # a 4 s test clip is already under 10 MB

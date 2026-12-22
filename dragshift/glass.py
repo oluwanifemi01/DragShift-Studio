@@ -1,5 +1,5 @@
 """Liquid-glass look: frosted blur, specular highlights and an iridescent (rainbow)
-rim. Used by the radial menu and every editor window."""
+rim. Used by the drop menu and the notifications; the tool windows are plain (see theme.py)."""
 from __future__ import annotations
 
 import ctypes
@@ -13,11 +13,6 @@ from PySide6.QtGui import (QBrush, QColor, QConicalGradient, QImage, QLinearGrad
 # Rainbow stops for the iridescent rim (soft, pastel-ish so it reads as "glass").
 IRIDESCENT = ["#ff6b9d", "#ffb36b", "#ffe66b", "#7dffb0", "#6bd5ff", "#8a7bff", "#e07bff", "#ff6b9d"]
 
-TEXT = "#ffffff"
-TEXT_DIM = "rgba(255,255,255,0.68)"
-ACCENT_A = "#5ac8ff"
-ACCENT_B = "#2f7bff"
-ACCENT_C = "#5b5bff"
 
 
 def iridescent_pen(center: QPointF, width: float, alpha: int = 200, angle: float = 30) -> QPen:
@@ -28,16 +23,6 @@ def iridescent_pen(center: QPointF, width: float, alpha: int = 200, angle: float
         col.setAlpha(alpha)
         g.setColorAt(i / n, col)
     return QPen(QBrush(g), width)
-
-
-def iridescent_brush(rect: QRectF, alpha: int = 60) -> QBrush:
-    g = QLinearGradient(rect.topLeft(), rect.bottomRight())
-    n = len(IRIDESCENT) - 1
-    for i, c in enumerate(IRIDESCENT):
-        col = QColor(c)
-        col.setAlpha(alpha)
-        g.setColorAt(i / n, col)
-    return QBrush(g)
 
 
 def blur_pixmap(pm: QPixmap, radius: int = 18) -> QPixmap:
@@ -72,18 +57,15 @@ def paint_glass(p: QPainter, path: QPainterPath, backdrop: QPixmap | None = None
         p.restore()
 
     # 2. tint – keeps white text readable on any wallpaper
-    p.fillPath(path, tint or QColor(28, 24, 40, 105))
+    p.fillPath(path, tint or QColor(20, 21, 26, 120))
 
-    # 3. faint rainbow wash across the body
-    p.fillPath(path, iridescent_brush(rect, 26))
-
-    # 4. top specular sheen
+    # 3. top specular sheen
     sheen = QLinearGradient(rect.topLeft(), QPointF(rect.left(), rect.top() + rect.height() * 0.55))
     sheen.setColorAt(0.0, QColor(255, 255, 255, int(70 * highlight)))
     sheen.setColorAt(1.0, QColor(255, 255, 255, 0))
     p.fillPath(path, sheen)
 
-    # 5. soft caustic glow lower-right
+    # 4. soft caustic glow lower-right
     glow = QRadialGradient(QPointF(rect.right() - rect.width() * 0.2, rect.bottom() - rect.height() * 0.15),
                            max(rect.width(), rect.height()) * 0.55)
     glow.setColorAt(0.0, QColor(255, 255, 255, int(22 * highlight)))
@@ -112,113 +94,6 @@ def paint_glass(p: QPainter, path: QPainterPath, backdrop: QPixmap | None = None
         p.setPen(iridescent_pen(rect.center(), 1.4, rainbow_alpha))
         p.drawPath(path.translated(0.0, 0.0))
         p.restore()
-
-
-# ---------------------------------------------------------------- Qt stylesheet
-_QSS = f"""
-* {{ color: {TEXT}; font-family: "@FONT@", sans-serif; font-size: 10pt; }}
-QWidget#glassRoot {{ background: transparent; }}
-QLabel#title {{ font-size: 11pt; font-weight: 600; }}
-QLabel#dim, QLabel.dim {{ color: {TEXT_DIM}; font-size: 9pt; }}
-QLabel#section {{ color: {TEXT_DIM}; font-size: 8.5pt; font-weight: 600; letter-spacing: 1px; }}
-QPushButton {{
-  background: rgba(255,255,255,0.13); border: 1px solid rgba(255,255,255,0.30);
-  border-top-color: rgba(255,255,255,0.55); border-bottom-color: rgba(255,255,255,0.16);
-  border-radius: 15px; padding: 6px 15px; min-height: 18px;
-}}
-QPushButton:hover {{ background: rgba(255,255,255,0.22); }}
-QPushButton:pressed {{ background: rgba(255,255,255,0.08); }}
-QPushButton:checked {{
-  background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 rgba(255,138,92,0.85), stop:1 rgba(255,79,139,0.85));
-  border: 1px solid rgba(255,255,255,0.55);
-}}
-QPushButton#primary {{
-  background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 {ACCENT_A}, stop:0.55 {ACCENT_B}, stop:1 {ACCENT_C});
-  border: 1px solid rgba(255,255,255,0.55); border-top-color: rgba(255,255,255,0.9);
-  font-weight: 600; padding: 7px 20px; border-radius: 16px;
-}}
-QPushButton#primary:hover {{ border: 1px solid #ffffff; }}
-QPushButton#chrome {{ background: transparent; border: none; padding: 2px 8px; font-size: 11pt; border-radius: 6px; }}
-QPushButton#chrome:hover {{ background: rgba(255,80,100,0.6); }}
-QPushButton#swatch {{ border-radius: 12px; padding: 0; min-width: 24px; max-width: 24px; min-height: 24px; max-height: 24px; }}
-QPushButton#swatch:checked {{ border: 2px solid #ffffff; }}
-QSlider::groove:horizontal {{ height: 4px; background: rgba(255,255,255,0.22); border-radius: 2px; }}
-QSlider::sub-page:horizontal {{
-  background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 {ACCENT_A}, stop:0.5 {ACCENT_B}, stop:1 {ACCENT_C}); border-radius: 2px;
-}}
-QSlider::handle:horizontal {{
-  background: #ffffff; width: 14px; height: 14px; margin: -6px 0; border-radius: 7px;
-  border: 1px solid rgba(0,0,0,0.15);
-}}
-QSpinBox, QDoubleSpinBox, QLineEdit, QComboBox {{
-  background: rgba(0,0,0,0.16); border: 1px solid rgba(255,255,255,0.22);
-  border-bottom-color: rgba(255,255,255,0.40);
-  border-radius: 10px; padding: 4px 8px; selection-background-color: {ACCENT_B};
-}}
-QLineEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus {{ border: 1px solid rgba(255,255,255,0.7); }}
-QFrame#card {{ background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.14); border-radius: 14px; }}
-QLabel#big {{ font-size: 17pt; font-weight: 700; }}
-QLabel#good {{ color: #8dffb8; font-weight: 600; }}
-QLabel#warn {{ color: #ffd36b; font-weight: 600; }}
-QComboBox QAbstractItemView {{ background: #2a2438; border: 1px solid rgba(255,255,255,0.25); }}
-QCheckBox::indicator {{ width: 16px; height: 16px; border-radius: 5px; border: 1px solid rgba(255,255,255,0.5); background: rgba(255,255,255,0.1); }}
-QCheckBox::indicator:checked {{ background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 {ACCENT_A}, stop:1 {ACCENT_B}); }}
-QTableWidget {{ background: rgba(0,0,0,0.12); border: 1px solid rgba(255,255,255,0.18); border-radius: 8px; gridline-color: rgba(255,255,255,0.08); }}
-QHeaderView {{ background: transparent; }}
-QTableCornerButton::section {{ background: transparent; border: none; }}
-QHeaderView::section {{ background: rgba(255,255,255,0.10); border: none; padding: 4px; font-weight: 600; }}
-QScrollBar:vertical {{ background: transparent; width: 8px; }}
-QScrollBar::handle:vertical {{ background: rgba(255,255,255,0.3); border-radius: 4px; min-height: 30px; }}
-QScrollBar::add-line, QScrollBar::sub-line {{ height: 0; }}
-QToolTip {{ background: #2a2438; color: white; border: 1px solid rgba(255,255,255,0.3); border-radius: 6px; padding: 4px; }}
-QMenu {{ background: #2a2438; border: 1px solid rgba(255,255,255,0.25); border-radius: 8px; padding: 4px; }}
-QMenu::item {{ padding: 6px 18px; border-radius: 5px; }}
-QMenu::item:selected {{ background: rgba(255,255,255,0.15); }}
-"""
-
-
-def qss() -> str:
-    """The stylesheet, with a font family that is really installed (see util.ui_family)."""
-    from .util import ui_family
-    return _QSS.replace("@FONT@", ui_family(False))
-
-
-def __getattr__(name):        # keep `glass.QSS` working
-    if name == "QSS":
-        return qss()
-    raise AttributeError(name)
-
-
-
-# ---------------------------------------------------------------- Windows acrylic
-class _ACCENT(ctypes.Structure):
-    _fields_ = [("AccentState", ctypes.c_int), ("AccentFlags", ctypes.c_int),
-                ("GradientColor", ctypes.c_uint), ("AnimationId", ctypes.c_int)]
-
-
-class _WCAD(ctypes.Structure):
-    _fields_ = [("Attribute", ctypes.c_int), ("Data", ctypes.c_void_p), ("SizeOfData", ctypes.c_size_t)]
-
-
-def enable_acrylic(hwnd: int, tint_abgr: int = 0x40281E28) -> bool:
-    """Real blur-behind for a frameless translucent window (Windows 10/11).
-    Returns False elsewhere so callers can fall back to a painted frost."""
-    if sys.platform != "win32":
-        return False
-    try:
-        user32 = ctypes.windll.user32
-        accent = _ACCENT(4, 2, tint_abgr, 0)  # 4 = ACCENT_ENABLE_ACRYLICBLURBEHIND
-        data = _WCAD(19, ctypes.cast(ctypes.pointer(accent), ctypes.c_void_p), ctypes.sizeof(accent))
-        ok = bool(user32.SetWindowCompositionAttribute(ctypes.c_void_p(hwnd), ctypes.byref(data)))
-        try:  # rounded corners on Windows 11
-            pref = ctypes.c_int(2)  # DWMWCP_ROUND
-            ctypes.windll.dwmapi.DwmSetWindowAttribute(ctypes.c_void_p(hwnd), 33,
-                                                       ctypes.byref(pref), ctypes.sizeof(pref))
-        except Exception:
-            pass
-        return ok
-    except Exception:
-        return False
 
 
 def qimage_from_pil(im) -> QImage:

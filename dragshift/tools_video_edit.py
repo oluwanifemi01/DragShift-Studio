@@ -7,22 +7,16 @@ from pathlib import Path
 from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QIcon, QPixmap
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QGridLayout, QHBoxLayout, QLabel,
-                               QListWidget, QListWidgetItem, QPushButton)
+                               QListWidget, QListWidgetItem)
 
 from . import video, video_edit
 from .tools import section, slider, slider_row, toggle_row
 from .tools_video import TimelineWindow, VideoToolWindow, call_async, frame_image
 from .util import UserError, file_size, human_size
 from .video_edit import EditSpec
+from .widgets import button, icon_button, note
 
 THUMB = QSize(112, 64)
-
-LIST_QSS = """
-QListWidget { background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.14);
-              border-radius: 12px; padding: 4px; outline: none; }
-QListWidget::item { color: white; border-radius: 8px; padding: 6px; }
-QListWidget::item:selected { background: rgba(120,170,255,0.38); }
-"""
 
 
 # ---------------------------------------------------------------- Join
@@ -37,13 +31,12 @@ class JoinWindow(VideoToolWindow):
         total = sum(i.duration for i in self.infos)
         self.subtitle.setText(f"{len(self.paths)} videos  ·  {video.fmt_time(total)}  ·  "
                               f"{human_size(sum(file_size(p) for p in self.paths))}")
-        self.body.addWidget(section("Order — drag to rearrange, or use the arrows"))
+        self.body.addWidget(section("Order: drag to rearrange, or use the arrows"))
         row = QHBoxLayout()
         self.list = QListWidget()
         self.list.setIconSize(THUMB)
         self.list.setDragDropMode(QAbstractItemView.InternalMove)
         self.list.setDefaultDropAction(Qt.MoveAction)
-        self.list.setStyleSheet(LIST_QSS)
         for p in self.paths:
             i = self.info_of[p]
             item = QListWidgetItem(f"{p.name}\n{video.fmt_time(i.duration)}  ·  {i.size_text}"
@@ -54,9 +47,7 @@ class JoinWindow(VideoToolWindow):
                        self._thumb)
         row.addWidget(self.list, 1)
         arrows = QGridLayout()
-        self.up, self.down = QPushButton("↑"), QPushButton("↓")
-        self.up.setToolTip("Move up")
-        self.down.setToolTip("Move down")
+        self.up, self.down = icon_button("up", "Move up"), icon_button("down", "Move down")
         arrows.addWidget(self.up, 0, 0)
         arrows.addWidget(self.down, 1, 0)
         arrows.setRowStretch(2, 1)
@@ -66,9 +57,7 @@ class JoinWindow(VideoToolWindow):
         self.summary.setObjectName("big")
         self.summary.setWordWrap(True)
         self.body.addWidget(self.summary)
-        self.detail = QLabel()
-        self.detail.setObjectName("dim")
-        self.detail.setWordWrap(True)
+        self.detail = note()
         self.body.addWidget(self.detail)
         self.body.addLayout(self.footer(f"Join {len(self.paths)} videos", self.save))
         self.up.clicked.connect(lambda: self.shift_clip(-1))
@@ -120,59 +109,58 @@ class JoinWindow(VideoToolWindow):
 class VideoEditWindow(TimelineWindow):
     tool_name = "Edit"
     mode = "point"
-    CROPS = ["Original", "16:9", "9:16", "1:1", "4:5"]
+    CROPS = ["Full", "16:9", "9:16", "1:1", "4:5"]
     SPEEDS = [0.25, 0.5, 1.0, 1.5, 2.0, 4.0]
     FADES = [0.0, 0.5, 1.0, 2.0]
 
     def __init__(self, path, notify):
-        super().__init__("Edit video", path, notify)
-        self.resize(900, 860)
+        super().__init__("Edit video", path, notify, size=(1080, 760), panel=True)
         self.rotation = 0
-        g = QGridLayout()
-        g.setHorizontalSpacing(12)
-        g.setVerticalSpacing(8)
+        side = self.side
 
-        g.addWidget(QLabel("Rotate"), 0, 0)
-        rot = QHBoxLayout()
-        self.left, self.right = QPushButton("⟲ Left"), QPushButton("⟳ Right")
-        self.flip_h, self.flip_v = QPushButton("Flip ↔"), QPushButton("Flip ↕")
-        for b in (self.flip_h, self.flip_v):
-            b.setCheckable(True)
+        side.addWidget(section("Turn and flip"))
+        turn = QHBoxLayout()
+        side.addLayout(turn)
+        self.left, self.right = icon_button("rotate-left", "Turn left"), icon_button("rotate-right", "Turn right")
+        self.flip_h = icon_button("flip-h", "Flip sideways", checkable=True)
+        self.flip_v = icon_button("flip-v", "Flip upside down", checkable=True)
         for b in (self.left, self.right, self.flip_h, self.flip_v):
-            rot.addWidget(b)
-        rot.addStretch(1)
-        g.addLayout(rot, 0, 1, 1, 2)
+            turn.addWidget(b, 1)
+        side.addSpacing(8)
 
-        g.addWidget(QLabel("Crop"), 1, 0)
-        r, self.crop = toggle_row(self.CROPS, 0)
-        self.trim_black = QPushButton("Remove black borders")
-        self.trim_black.setCheckable(True)
+        side.addWidget(section("Shape"))
+        r, self.crop = toggle_row(self.CROPS, 0, columns=5)
+        side.addLayout(r)
+        self.trim_black = button("Remove black borders", icon="crop", checkable=True)
         self.borders: video_edit.Box | None = None
-        r.insertSpacing(r.count() - 1, 10)
-        r.insertWidget(r.count() - 1, self.trim_black)
-        g.addLayout(r, 1, 1, 1, 2)
-        g.addWidget(QLabel("Speed"), 2, 0)
-        r, self.speed = toggle_row([f"{s:g}×" for s in self.SPEEDS], self.SPEEDS.index(1.0))
-        g.addLayout(r, 2, 1, 1, 2)
+        side.addWidget(self.trim_black)
+        side.addSpacing(8)
 
-        self.bright, self.contrast, self.sat = slider(-40, 40, 0), slider(50, 200, 100), slider(0, 200, 100)
-        slider_row(g, 3, "Brightness", self.bright, lambda v: f"{v:+d}")
-        slider_row(g, 4, "Contrast", self.contrast, lambda v: f"{v}%")
-        slider_row(g, 5, "Saturation", self.sat, lambda v: f"{v}%")
+        side.addWidget(section("Speed"))
+        r, self.speed = toggle_row([f"{s:g}×" for s in self.SPEEDS], self.SPEEDS.index(1.0), columns=3)
+        side.addLayout(r)
+        side.addSpacing(8)
 
-        g.addWidget(QLabel("Fade"), 6, 0)
-        fades = QHBoxLayout()
-        fades.addWidget(QLabel("in"))
-        r, self.fade_in = toggle_row(["Off", "0.5 s", "1 s", "2 s"], 0)
-        fades.addLayout(r)
-        fades.addSpacing(10)
-        fades.addWidget(QLabel("out"))
-        r, self.fade_out = toggle_row(["Off", "0.5 s", "1 s", "2 s"], 0)
-        fades.addLayout(r)
-        g.addLayout(fades, 6, 1, 1, 2)
+        side.addWidget(section("Colour"))
+        g = QGridLayout()
+        side.addLayout(g)
+        g.setHorizontalSpacing(10)
+        self.bright, self.contrast, self.sat = slider(-40, 40, 0), slider(50, 200, 100, 100), slider(0, 200, 100, 100)
+        slider_row(g, 0, "Brightness", self.bright, lambda v: f"{v:+d}" if v else "0")
+        slider_row(g, 1, "Contrast", self.contrast, lambda v: f"{v}%")
+        slider_row(g, 2, "Saturation", self.sat, lambda v: f"{v}%")
+        side.addSpacing(8)
+
+        side.addWidget(section("Fade in"))
+        r, self.fade_in = toggle_row(["Off", "0.5 s", "1 s", "2 s"], 0, columns=4)
+        side.addLayout(r)
+        side.addWidget(section("Fade out"))
+        r, self.fade_out = toggle_row(["Off", "0.5 s", "1 s", "2 s"], 0, columns=4)
+        side.addLayout(r)
+        side.addSpacing(8)
         self.mute = QCheckBox("Remove sound")
-        g.addWidget(self.mute, 7, 1, 1, 2)
-        self.body.addLayout(g)
+        side.addWidget(self.mute)
+        side.addStretch(1)
 
         self.summary = QLabel()
         self.summary.setObjectName("big")
@@ -218,7 +206,7 @@ class VideoEditWindow(TimelineWindow):
     def spec(self) -> EditSpec:
         crop = self.CROPS[self.crop.checkedId()]
         return EditSpec(borders=self.borders, rotate=self.rotation, flip_h=self.flip_h.isChecked(), flip_v=self.flip_v.isChecked(),
-                        crop=None if crop == "Original" else crop,
+                        crop=None if crop == "Full" else crop,
                         speed=self.SPEEDS[self.speed.checkedId()],
                         brightness=self.bright.value() / 100, contrast=self.contrast.value() / 100,
                         saturation=self.sat.value() / 100,

@@ -8,6 +8,7 @@ from PySide6.QtGui import QImage, QPixmap
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QScrollArea, QVBoxLayout, QWidget
 
 from .convert import fitz, open_pdf
+from .widgets import button, icon_button, well
 
 ZOOM_STEP = 1.4
 ZOOM_RANGE = (0.2, 5.0)
@@ -28,11 +29,12 @@ class PagePreview(QWidget):
         v.setContentsMargins(0, 0, 0, 0)
         self.bar = QHBoxLayout()
         self.where = QLabel()
-        self.back_btn = self._button("‹", "Previous page", lambda: self._turn(-1))
-        self.next_btn = self._button("›", "Next page", lambda: self._turn(1))
-        self.zoom_out = self._button("−", "Zoom out", lambda: self._scale(1 / ZOOM_STEP))
-        self.fit_btn = self._button("Fit", "Show the whole page", self._fit)
-        self.zoom_in = self._button("+", "Zoom in", lambda: self._scale(ZOOM_STEP))
+        self.back_btn = self._button("left", "Previous page", lambda: self._turn(-1))
+        self.next_btn = self._button("right", "Next page", lambda: self._turn(1))
+        self.zoom_out = self._button("minus", "Zoom out", lambda: self._scale(1 / ZOOM_STEP))
+        self.fit_btn = button("Fit", lambda *_: self._fit(), tip="Show the whole page")
+        self.fit_btn.setFocusPolicy(Qt.NoFocus)
+        self.zoom_in = self._button("plus", "Zoom in", lambda: self._scale(ZOOM_STEP))
         for w in (self.back_btn, self.where, self.next_btn):
             self.bar.addWidget(w)
         self.bar.addStretch(1)
@@ -45,18 +47,15 @@ class PagePreview(QWidget):
         self.area.setWidget(self.paper)
         self.area.setAlignment(Qt.AlignCenter)
         self.area.setFrameShape(QFrame.NoFrame)
-        self.area.setStyleSheet("QScrollArea, QScrollArea > QWidget > QWidget { background: transparent; }")
         self.area.viewport().installEventFilter(self)
-        v.addWidget(self.area, 1)
+        v.addWidget(well(self.area), 1)
         self._resized = QTimer(self, singleShot=True, interval=60)
         self._resized.timeout.connect(self._draw)
         self.show_page(0)
 
-    def _button(self, text: str, tip: str, on_click) -> QPushButton:
-        b = QPushButton(text)
-        b.setToolTip(tip)
+    def _button(self, glyph: str, name: str, on_click) -> QPushButton:
+        b = icon_button(glyph, name, lambda *_: on_click())
         b.setFocusPolicy(Qt.NoFocus)
-        b.clicked.connect(lambda *_: on_click())
         return b
 
     def eventFilter(self, obj, e):

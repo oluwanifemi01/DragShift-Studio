@@ -4,11 +4,12 @@ from __future__ import annotations
 import sys
 
 from PySide6.QtCore import QSettings, Qt, Signal
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QGridLayout, QHBoxLayout, QLabel,
-                               QPushButton, QSlider, QVBoxLayout)
+from PySide6.QtWidgets import QCheckBox, QComboBox, QHBoxLayout, QLabel, QVBoxLayout
 
 from . import __version__
+from .radial import sample_picture
 from .util import CONFIG
+from .widgets import button, card, note, section, slider
 from .window import GlassWindow
 
 IS_WIN = sys.platform == "win32"
@@ -101,99 +102,80 @@ def set_autostart(on: bool):
 
 TRIGGERS = ([("shift", "Shift ⇧"), ("ctrl", "Control ⌃"), ("alt", "Option ⌥")] if IS_MAC
             else [("shift", "Shift"), ("ctrl", "Ctrl"), ("alt", "Alt")])
-OUTPUTS = [("next", "Next to the original"), ("folder", "In a “DragShift” subfolder")]
-DPIS = [(150, "150 dpi · small"), (200, "200 dpi · balanced"), (300, "300 dpi · print")]
+OUTPUTS = [("next", "Next to the original"), ("folder", "In a “DragShift” folder")]
+DPIS = [(150, "150 dpi, small"), (200, "200 dpi, balanced"), (300, "300 dpi, for print")]
 
 
 class SettingsWindow(GlassWindow):
     changed = Signal()
 
     def __init__(self, settings: Settings):
-        super().__init__("Settings", size=(520, 530))
+        super().__init__("Settings", size=(560, 530), compact=True)
         self.s = settings
-        grid = QGridLayout()
-        grid.setHorizontalSpacing(14)
-        grid.setVerticalSpacing(12)
-        r = 0
+        self.trigger = self._combo("trigger", TRIGGERS)
+        self.output = self._combo("output", OUTPUTS)
+        self.dpi = self._combo("pdf_dpi", DPIS)
 
-        def combo(options, current):
-            c = QComboBox()
-            for v, label in options:
-                c.addItem(label, v)
-            idx = max(0, [v for v, _ in options].index(current) if current in [v for v, _ in options] else 0)
-            c.setCurrentIndex(idx)
-            return c
-
-        grid.addWidget(QLabel("Open the menu with"), r, 0)
-        self.trigger = combo(TRIGGERS, self.s.get("trigger"))
-        self.trigger.currentIndexChanged.connect(lambda _: self._save("trigger", self.trigger.currentData()))
-        grid.addWidget(self.trigger, r, 1)
-        r += 1
-        hint = QLabel("…pressed while you’re dragging a file")
-        hint.setObjectName("dim")
-        grid.addWidget(hint, r, 1)
-        r += 1
-
-        grid.addWidget(QLabel("Save results"), r, 0)
-        self.output = combo(OUTPUTS, self.s.get("output"))
-        self.output.currentIndexChanged.connect(lambda _: self._save("output", self.output.currentData()))
-        grid.addWidget(self.output, r, 1)
-        r += 1
-
-        grid.addWidget(QLabel("JPG / WebP quality"), r, 0)
-        row = QHBoxLayout()
-        self.q = QSlider(Qt.Horizontal)
-        self.q.setRange(60, 100)
-        self.q.setValue(self.s.get("jpg_quality"))
+        quality = QHBoxLayout()
+        self.q = slider(60, 100, self.s.get("jpg_quality"))
+        self.q.setFixedWidth(190)
+        self.q.setAccessibleName("JPG and WebP quality")
         self.qv = QLabel(str(self.q.value()))
-        self.qv.setObjectName("dim")
-        self.qv.setFixedWidth(30)
+        self.qv.setFixedWidth(28)
+        self.qv.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         self.q.valueChanged.connect(lambda v: (self.qv.setText(str(v)), self._save("jpg_quality", v)))
-        row.addWidget(self.q)
-        row.addWidget(self.qv)
-        grid.addLayout(row, r, 1)
-        r += 1
-
-        grid.addWidget(QLabel("PDF → image resolution"), r, 0)
-        self.dpi = combo(DPIS, self.s.get("pdf_dpi"))
-        self.dpi.currentIndexChanged.connect(lambda _: self._save("pdf_dpi", self.dpi.currentData()))
-        grid.addWidget(self.dpi, r, 1)
-        r += 1
+        quality.addWidget(self.q)
+        quality.addWidget(self.qv)
 
         self.hw = QCheckBox("Save videos faster (bigger files)")
         self.hw.setToolTip("Uses this computer's graphics hardware when it can. Files are larger at the same quality.\n"
                            "“Fit a size limit” always uses the slower, more exact way.")
         self.hw.setChecked(self.s.get("video_hw"))
         self.hw.toggled.connect(lambda on: self._save("video_hw", on))
-        grid.addWidget(self.hw, r, 1)
-        r += 1
 
+        self._group("Menu", [("Key to press while dragging a file", self.trigger)])
+        self._group("Results", [("Save to", self.output), ("JPG and WebP quality", quality),
+                                ("PDF to picture resolution", self.dpi), ("", self.hw)])
+        general = []
         if IS_WIN or IS_MAC or IS_LINUX:
             self.auto = QCheckBox("Start DragShift with Windows" if IS_WIN else "Open DragShift at login")
             self.auto.setChecked(autostart_enabled())
             self.auto.toggled.connect(set_autostart)
-            grid.addWidget(self.auto, r, 1)
-            r += 1
+            general.append(("", self.auto))
         if IS_MAC:
             from . import platform_mac
             if not platform_mac.has_screen_recording():
-                glass_btn = QPushButton("Enable full liquid glass…")
-                glass_btn.setToolTip("Lets the glass refract the windows behind it (Screen Recording permission)")
-                glass_btn.clicked.connect(platform_mac.request_screen_recording)
-                grid.addWidget(glass_btn, r, 1)
-                r += 1
-        self.body.addLayout(grid)
-        self.body.addStretch(1)
-        about = QLabel(f"DragShift {__version__}  ·  originals are never modified")
-        about.setObjectName("dim")
+                general.append(("See your windows through the glass menu",
+                                button("Allow…", lambda *_: platform_mac.request_screen_recording(),
+                                       tip="Needs the Screen Recording permission. Without it, the menu shows your wallpaper.")))
+        if general:
+            self._group("General", general)
+
         foot = QHBoxLayout()
+        about = QLabel(f"Version {__version__}  ·  Your original files are never changed")
+        about.setObjectName("dim")
         foot.addWidget(about)
         foot.addStretch(1)
-        done = QPushButton("Done")
+        done = button("Done", lambda *_: self.close())
         done.setObjectName("primary")
-        done.clicked.connect(self.close)
         foot.addWidget(done)
         self.body.addLayout(foot)
+
+    def _combo(self, key: str, options: list[tuple]) -> QComboBox:
+        c = QComboBox()
+        for v, label in options:
+            c.addItem(label, v)
+        c.setCurrentIndex(max(0, c.findData(self.s.get(key))))
+        c.setMinimumWidth(200)
+        c.currentIndexChanged.connect(lambda _: self._save(key, c.currentData()))
+        return c
+
+    def _group(self, title: str, rows: list[tuple]):
+        col = QVBoxLayout()
+        col.setSpacing(6)
+        col.addWidget(section(title))
+        col.addWidget(card(rows))
+        self.body.addLayout(col)
 
     def _save(self, key, value):
         self.s.set(key, value)
@@ -201,66 +183,79 @@ class SettingsWindow(GlassWindow):
 
 
 class WelcomeWindow(GlassWindow):
+    PICTURE = 300
+
     def __init__(self, settings: Settings, trigger_label: str = "Shift"):
-        super().__init__("Welcome to DragShift", size=(560, 430))
+        super().__init__("Welcome to DragShift", size=(720, 430), compact=True)
         self.s = settings
-        steps = [
-            ("1", "Start dragging any file", "in Finder or on the desktop" if IS_MAC else
-             "in your file manager (Thunar, Nautilus…)" if IS_LINUX else "in File Explorer or on the desktop"),
-            ("2", f"Press {trigger_label}", "the glass menu opens right under your cursor"),
-            ("3", "Drop it on a slice", "the result is saved next to the original"),
-            ("⇄", f"Tap {trigger_label} again", "to switch between Convert and Tools"),
-        ]
-        for n, head, sub in steps:
-            row = QHBoxLayout()
+        where = ("in Finder or on the desktop" if IS_MAC else "in your file manager" if IS_LINUX
+                 else "in File Explorer or on the desktop")
+        steps = [("1", "Start dragging a file", where),
+                 ("2", f"Press {trigger_label}", "The menu opens under your pointer"),
+                 ("3", "Drop it on a slice", "The result is saved next to the original")]
+        row = QHBoxLayout()
+        row.setSpacing(28)
+        picture = QLabel()
+        picture.setPixmap(sample_picture(self.PICTURE))
+        picture.setAccessibleName("The DragShift menu, open over a desktop")
+        row.addWidget(picture)
+        text = QVBoxLayout()
+        text.setSpacing(16)
+        head = QLabel("Convert and edit files\nwithout uploading them")
+        head.setObjectName("head")
+        text.addStretch(1)
+        text.addWidget(head)
+        for n, title, sub in steps:
+            line = QHBoxLayout()
+            line.setSpacing(12)
             badge = QLabel(n)
+            badge.setObjectName("step")
             badge.setAlignment(Qt.AlignCenter)
-            badge.setFixedSize(34, 34)
-            badge.setStyleSheet("background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #5ac8ff, stop:1 #2f7bff);"
-                                "border-radius: 17px; font-weight: 700; font-size: 12pt;")
-            row.addWidget(badge)
+            badge.setFixedSize(26, 26)
+            line.addWidget(badge, 0, Qt.AlignTop)
             col = QVBoxLayout()
-            col.setSpacing(0)
-            h = QLabel(head)
-            h.setStyleSheet("font-size: 12pt; font-weight: 600;")
+            col.setSpacing(1)
+            col.addWidget(QLabel(f"<b>{title}</b>"))
             d = QLabel(sub)
             d.setObjectName("dim")
-            col.addWidget(h)
             col.addWidget(d)
-            row.addSpacing(8)
-            row.addLayout(col, 1)
-            self.body.addLayout(row)
-        self.body.addStretch(1)
+            line.addLayout(col, 1)
+            text.addLayout(line)
+        text.addWidget(note(f"Press {trigger_label} again to switch between Convert and Tools."))
+        text.addStretch(1)
+        row.addLayout(text, 1)
+        self.body.addLayout(row)
         if IS_MAC:
             from . import platform_mac
             if not platform_mac.has_screen_recording():
-                note = QLabel("Optional: allow Screen Recording so the glass can refract the windows "
-                              "behind it (otherwise it shows your wallpaper). DragShift never saves or sends it.")
-                note.setObjectName("dim")
-                note.setWordWrap(True)
-                self.body.addWidget(note)
-                b = QPushButton("Allow Screen Recording…")
-                b.clicked.connect(platform_mac.request_screen_recording)
-                self.body.addWidget(b, 0, Qt.AlignLeft)
+                self.body.addWidget(card([("", self._permission(platform_mac.request_screen_recording))]))
         if IS_LINUX:
             from . import platform_linux
             if platform_linux.is_wayland():
-                note = QLabel("You're on a Wayland session: the Shift-while-dragging trigger needs X11 (e.g. XFCE). "
+                warn = QLabel("You're on a Wayland session: the Shift-while-dragging trigger needs X11 (e.g. XFCE). "
                               "Right-click a file → Open With → DragShift still works.")
-                note.setObjectName("warn")
-                note.setWordWrap(True)
-                self.body.addWidget(note)
+                warn.setObjectName("warn")
+                warn.setWordWrap(True)
+                self.body.addWidget(warn)
         foot = QHBoxLayout()
         if IS_WIN or IS_MAC or IS_LINUX:
             self.auto = QCheckBox("Start with Windows" if IS_WIN else "Open at login")
             self.auto.setChecked(True)
             foot.addWidget(self.auto)
         foot.addStretch(1)
-        ok = QPushButton("Got it")
+        ok = button("Get started", lambda *_: self._done())
         ok.setObjectName("primary")
-        ok.clicked.connect(self._done)
         foot.addWidget(ok)
         self.body.addLayout(foot)
+
+    @staticmethod
+    def _permission(ask) -> QHBoxLayout:
+        h = QHBoxLayout()
+        h.setSpacing(16)
+        h.addWidget(note("Optional: allow Screen Recording to see your windows through the glass menu. "
+                         "Without it you'll see your wallpaper. DragShift never saves or sends your screen."), 1)
+        h.addWidget(button("Allow…", lambda *_: ask()))
+        return h
 
     def _done(self):
         self.s.set("welcomed", True)

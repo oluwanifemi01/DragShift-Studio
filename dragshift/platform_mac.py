@@ -59,6 +59,20 @@ def activate():
         AppKit.NSApplication.sharedApplication().activateIgnoringOtherApps_(True)
 
 
+def blend_title_bar(widget, color: str) -> None:
+    """Give the title bar the window's own colour, so the two read as one surface."""
+    if not OK:
+        return
+    try:
+        import objc
+        win = objc.objc_object(c_void_p=int(widget.winId())).window()
+        r, g, b = (int(color[i:i + 2], 16) / 255 for i in (1, 3, 5))
+        win.setTitlebarAppearsTransparent_(True)
+        win.setBackgroundColor_(AppKit.NSColor.colorWithSRGBRed_green_blue_alpha_(r, g, b, 1.0))
+    except Exception:  # noqa: BLE001 - the standard title bar is fine too
+        pass
+
+
 def window_number(widget) -> int:
     """CGWindowID of a Qt top-level widget (winId() is an NSView*)."""
     if not OK:

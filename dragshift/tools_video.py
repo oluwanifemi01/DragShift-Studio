@@ -11,8 +11,9 @@ from PySide6.QtCore import QObject, QPointF, QRectF, QRunnable, Qt, QThreadPool,
 from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (QCheckBox, QHBoxLayout, QLabel, QPushButton, QSpinBox, QVBoxLayout, QWidget)
 
-from . import video
+from . import icons, theme, video
 from .tools import ToolWindow, section, toggle_row
+from .widgets import button, note, well
 from .util import UserError, file_size, human_size, keep, release, ui_font
 from .window import ImageView
 
@@ -244,10 +245,16 @@ class Timeline(QWidget):
         clip.addRoundedRect(s, 8, 8)
         p.save()
         p.setClipPath(clip)
-        p.fillRect(s, QColor(255, 255, 255, 25))
+        c = theme.current()
+        p.fillRect(s, QColor(c.control))
         cell = s.width() / STRIP_THUMBS
         if self.backdrop is not None:
-            p.drawImage(s, self.backdrop, QRectF(self.backdrop.rect()))
+            wave = self.backdrop.convertToFormat(QImage.Format_ARGB32_Premultiplied)
+            tint = QPainter(wave)                  # the waveform comes in white: give it a colour that shows
+            tint.setCompositionMode(QPainter.CompositionMode_SourceIn)
+            tint.fillRect(wave.rect(), QColor(c.dim))
+            tint.end()
+            p.drawImage(s, wave, QRectF(wave.rect()))
         for i, img in self.thumbs.items():
             r = QRectF(s.left() + i * cell, s.top(), cell + 1, s.height())
             src = QRectF(img.rect())
@@ -267,30 +274,32 @@ class Timeline(QWidget):
             for x in (r.left(), r.right()):
                 p.drawLine(QPointF(x, s.top()), QPointF(x, s.bottom()))
             if r.width() > 18:
-                p.drawText(r, Qt.AlignCenter, "✂")
+                icons.paint(p, "scissors", QRectF(r.center().x() - 8, r.center().y() - 8, 16, 16), QColor("#ffffff"))
         p.restore()
 
-        white = QColor(255, 255, 255)
+        white, ink = QColor(255, 255, 255), QColor(c.accent)
         if self.mode == "range":
             x0, x1 = self.x_of(self.start), self.x_of(self.end)
-            p.setPen(QPen(white, 2))
+            p.setPen(QPen(ink, 2.5))
             p.setBrush(Qt.NoBrush)
             p.drawRoundedRect(QRectF(x0, s.top(), x1 - x0, s.height()), 6, 6)
             p.setPen(Qt.NoPen)
-            p.setBrush(white)
+            p.setBrush(ink)
             for x in (x0, x1):
                 p.drawRoundedRect(QRectF(x - self.HANDLE / 2, s.top() - 2, self.HANDLE, s.height() + 4), 4, 4)
-            p.setBrush(QColor(0, 0, 0, 120))
+            p.setBrush(white)
             for x in (x0, x1):
                 p.drawRoundedRect(QRectF(x - 1, s.center().y() - 9, 2, 18), 1, 1)
         # playhead
         xp = self.x_of(self.pos)
-        p.setPen(QPen(QColor(255, 220, 120), 2))
-        p.drawLine(QPointF(xp, s.top() - 3), QPointF(xp, s.bottom() + 3))
+        if self.mode == "point" or self.pos not in (self.start, self.end):      # it would hide the handle
+            for col, w in ((QColor(0, 0, 0, 130), 5), (white, 2.5)):
+                p.setPen(QPen(col, w, Qt.SolidLine, Qt.RoundCap))
+                p.drawLine(QPointF(xp, s.top() - 1), QPointF(xp, s.bottom() + 1))
 
         # times underneath
-        p.setFont(ui_font(11, display=False))
-        p.setPen(QColor(255, 255, 255, 190))
+        p.setFont(ui_font(12, display=False))
+        p.setPen(QColor(c.dim))
         y = s.bottom() + 6
         if self.mode == "range":
             p.drawText(QRectF(s.left(), y, s.width(), 18), Qt.AlignLeft,
@@ -307,8 +316,8 @@ class VideoToolWindow(ToolWindow):
     """Adds probing, cancellable background saving and a subtitle with length and size."""
     needs = "picture"      # audio windows set "sound"
 
-    def __init__(self, title: str, paths, notify, size=(760, 600)):
-        super().__init__(title, paths, notify, size=size)
+    def __init__(self, title: str, paths, notify, size=(760, 600), compact: bool = False):
+        super().__init__(title, paths, notify, size=size, compact=compact)
         self.infos = [video.probe(p) for p in self.paths]
         if self.needs == "picture" and not all(i.has_video for i in self.infos):
             raise UserError("This file has sound but no picture.")
@@ -334,12 +343,16 @@ class TimelineWindow(VideoToolWindow):
     """A big frame preview over a timeline. Used by Trim, GIF and Frame."""
     mode = "range"
 
-    def __init__(self, title: str, path, notify, start: float = 0.0, end: float | None = None):
-        super().__init__(title, path, notify, size=(820, 640))
+    def __init__(self, title: str, path, notify, start: float = 0.0, end: float | None = None,
+                 size=(860, 680), panel: bool = False):
+        super().__init__(title, path, notify, size=size)
         self.view = ImageView(QImage())
-        self.body.addWidget(self.view, 1)
         self.timeline = Timeline(self.info.duration, self.mode, start, end)
-        self.body.addWidget(self.timeline)
+        if panel:
+            self.side = self.beside(self.view, self.timeline)
+        else:
+            self.body.addWidget(well(self.view), 1)
+            self.body.addWidget(self.timeline)
         self.loader = FrameLoader(self.path, self.info.duration, parent=self)
         self.loader.ready.connect(self.view.set_image)
         self.timeline.scrubbed.connect(self.loader.request)
@@ -370,8 +383,8 @@ class TrimWindow(TimelineWindow):
         self.length.setObjectName("big")
         self.body.addWidget(self.length)
         row = QHBoxLayout()
-        self.cut_btn = QPushButton("✂ Cut out a section")
-        self.cut_btn.setToolTip("Marks a part in the middle to remove, starting at the yellow line. Drag its edges to fit.")
+        self.cut_btn = button("Cut out a section", icon="scissors")
+        self.cut_btn.setToolTip("Marks a part in the middle to remove, starting at the playhead. Drag its edges to fit.")
         self.keep_btn = QPushButton("Keep it after all")
         self.keep_btn.setToolTip("Unmarks the selected red section (or press Delete)")
         row.addWidget(self.cut_btn)
@@ -380,7 +393,7 @@ class TrimWindow(TimelineWindow):
         self.body.addLayout(row)
         self.cut_btn.clicked.connect(lambda: self.timeline.add_cut(max(0.5, min(5.0, self.info.duration / 12))))
         self.keep_btn.clicked.connect(self.timeline.drop_cut)
-        self.precise = QCheckBox("Exact frame (slower: re-encodes the video)")
+        self.precise = QCheckBox("Cut on the exact frame (slower to save)")
         self.precise.setToolTip("Without this, the cut starts on the nearest keyframe and saving is instant.")
         self.body.addWidget(self.precise)
         self.body.addLayout(self.footer("Save trimmed", self.save, on_reset=self.reset))
@@ -428,13 +441,19 @@ class GifWindow(TimelineWindow):
         info = video.probe(path)
         super().__init__("Make GIF", path, notify, end=min(info.duration, 5.0))
         row = QHBoxLayout()
-        row.addWidget(QLabel("Frames per second"))
-        r1, self.fps = toggle_row([str(f) for f in self.FPS], 1)
-        row.addLayout(r1)
-        row.addSpacing(12)
-        row.addWidget(QLabel("Width"))
-        r2, self.width_grp = toggle_row([f"{w} px" for w in self.WIDTHS], 1)
-        row.addLayout(r2)
+        row.setSpacing(24)
+        for name, labels in (("Frames per second", [str(f) for f in self.FPS]), ("Width", [f"{w} px" for w in self.WIDTHS])):
+            col = QVBoxLayout()
+            col.setSpacing(6)
+            col.addWidget(section(name))
+            choices, grp = toggle_row(labels, 1)
+            col.addLayout(choices)
+            row.addLayout(col)
+            if name == "Width":
+                self.width_grp = grp
+            else:
+                self.fps = grp
+        row.addStretch(1)
         self.body.addLayout(row)
         self.summary = QLabel()
         self.summary.setObjectName("big")
@@ -476,9 +495,7 @@ class FrameWindow(TimelineWindow):
 
     def __init__(self, path, notify):
         super().__init__("Save a frame", path, notify)
-        hint = QLabel("Drag along the strip, or use ← → (hold Shift for 1 s steps).")
-        hint.setObjectName("dim")
-        self.body.addWidget(hint)
+        self.body.addWidget(note("Drag along the strip, or use the ← → keys. Hold Shift for bigger steps."))
         self.body.addLayout(self.footer("Save PNG", self.save))
         self.timeline.setFocus()
 
@@ -498,7 +515,7 @@ class CompressVideoWindow(VideoToolWindow):
     HEIGHTS = [None, 1080, 720, 480]
 
     def __init__(self, paths, notify):
-        super().__init__("Compress video", paths, notify, size=(640, 470))
+        super().__init__("Compress video", paths, notify, size=(600, 470), compact=True)
         row, self.mode = toggle_row(["Smaller file", "Fit a size limit"])
         self.body.addLayout(row)
 
@@ -576,7 +593,8 @@ class CompressVideoWindow(VideoToolWindow):
                 ok, text = False, str(e)
         else:
             out_h = height if height and height < info.height else info.height
-            text = f"{info.height}p → {out_h}p  ·  MP4 (H.264)"
+            size = f"{info.height}p → {out_h}p" if out_h != info.height else f"{out_h}p"
+            text = f"{size}  ·  MP4 (H.264)"
         self.estimate.setText(text)
         if self.primary_btn:
             self.primary_btn.setEnabled(ok)
@@ -598,7 +616,7 @@ class ResizeVideoWindow(VideoToolWindow):
     HEIGHTS = [2160, 1440, 1080, 720, 540, 480, 360]
 
     def __init__(self, paths, notify):
-        super().__init__("Resize video", paths, notify, size=(600, 320))
+        super().__init__("Resize video", paths, notify, size=(520, 320), compact=True)
         top = max(i.height for i in self.infos)
         self.choices = [h for h in self.HEIGHTS if h < top]
         if not self.choices:

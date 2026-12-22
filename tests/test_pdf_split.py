@@ -187,6 +187,8 @@ def test_window_preview_ends_and_typed_pages(qapp, pdf):
 def test_window_preview_zoom(qapp, pdf):
     from dragshift.tools_pdf import SplitWindow
     w = SplitWindow(pdf, Notes())
+    w.grab()                                   # lays it out, as opening it does
+    w.preview.fit_btn.click()
     fit = w.preview.image().width()
     w.preview.zoom_in.click()
     assert w.preview.image().width() > fit
