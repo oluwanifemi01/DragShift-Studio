@@ -71,6 +71,13 @@ def open_pdf(path: str | Path):
 
 def make_upright(doc) -> None:
     """Bake page rotation in, so text, boxes and previews all share one coordinate system."""
+    try:
+        _make_upright(doc)
+    except Exception as e:
+        raise UserError("This PDF is damaged, so it can't be edited. Printing it to a new PDF may repair it.") from e
+
+
+def _make_upright(doc) -> None:
     turned = [p for p in doc if p.rotation]
     # hand-drawn comments can't be turned along with the page, so make them part of it first
     fixed = (fitz.PDF_ANNOT_LINE, fitz.PDF_ANNOT_POLY_LINE, fitz.PDF_ANNOT_POLYGON, fitz.PDF_ANNOT_INK)
