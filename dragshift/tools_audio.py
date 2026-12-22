@@ -21,8 +21,8 @@ def channels_text(n: int) -> str:
 class AudioToolWindow(VideoToolWindow):
     needs = "sound"
 
-    def __init__(self, title: str, paths, notify, size=(640, 420)):
-        super().__init__(title, paths, notify, size=size)
+    def __init__(self, title: str, paths, notify, size=(600, 420)):
+        super().__init__(title, paths, notify, size=size, compact=True)
         if len(self.paths) == 1:
             i = self.info
             bits = [self.path.name, human_size(file_size(self.path)), video.fmt_time(i.duration),
@@ -35,7 +35,7 @@ class AudioTrimWindow(AudioToolWindow):
     tool_name = "Trim"
 
     def __init__(self, path, notify):
-        super().__init__("Trim audio", path, notify, size=(780, 380))
+        super().__init__("Trim audio", path, notify, size=(760, 380))
         self.timeline = Timeline(self.info.duration, "range")
         self.timeline.STRIP_H = 110
         self.timeline.setMinimumHeight(self.timeline.STRIP_H + 30)
@@ -43,8 +43,8 @@ class AudioTrimWindow(AudioToolWindow):
         self.length = QLabel()
         self.length.setObjectName("big")
         self.body.addWidget(self.length)
-        hint = QLabel("Drag the white handles, or click one and use ← → (Shift for 1 s steps). "
-                      "The sound is copied as-is, so there's no quality loss.")
+        hint = QLabel("Drag the blue handles, or click one and use the ← → keys. "
+                      "The sound is copied as it is, so no quality is lost.")
         hint.setObjectName("dim")
         hint.setWordWrap(True)
         self.body.addWidget(hint)
@@ -88,7 +88,7 @@ class AudioCompressWindow(AudioToolWindow):
     LIMITS = [("5 MB", 5), ("10 MB", 10), ("25 MB", 25), ("Custom", None)]
 
     def __init__(self, paths, notify):
-        super().__init__("Compress audio", paths, notify, size=(620, 430))
+        super().__init__("Compress audio", paths, notify, size=(560, 430))
         row, self.mode = toggle_row(["Smaller file", "Fit a size limit"])
         self.body.addLayout(row)
 
@@ -178,16 +178,16 @@ class AudioCompressWindow(AudioToolWindow):
 class AudioVolumeWindow(AudioToolWindow):
     tool_name = "Volume"
     MODES = ["Even out", "+3 dB", "+6 dB", "-3 dB", "-6 dB"]
-    LABELS = ["Even out", "Louder +3 dB", "Louder +6 dB", "Quieter −3 dB", "Quieter −6 dB"]
+    LABELS = ["Even out", "A bit louder", "Louder", "A bit quieter", "Quieter"]
     TEXT = {"Even out": "Brings the loudness to a standard level (like streaming apps do). "
                         "Best for quiet recordings or files that sound too loud next to others.",
-            "+3 dB": "A little louder. Peaks are held back so it never distorts.",
-            "+6 dB": "Clearly louder (about twice the sound pressure). Peaks are held back so it never distorts.",
-            "-3 dB": "A little quieter.",
-            "-6 dB": "Clearly quieter."}
+            "+3 dB": "+3 dB. A little louder. Peaks are held back so it never distorts.",
+            "+6 dB": "+6 dB. Clearly louder. Peaks are held back so it never distorts.",
+            "-3 dB": "−3 dB. A little quieter.",
+            "-6 dB": "−6 dB. Clearly quieter."}
 
     def __init__(self, paths, notify):
-        super().__init__("Volume", paths, notify, size=(640, 300))
+        super().__init__("Volume", paths, notify, size=(600, 300))
         self.body.addWidget(section("Change"))
         row, self.mode = toggle_row(self.LABELS, 0)
         self.body.addLayout(row)

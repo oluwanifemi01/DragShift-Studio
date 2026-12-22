@@ -11,18 +11,10 @@ from .convert import fitz
 from .pdf_redact import PATTERNS, Match
 from .tools import ToolWindow, section
 from .util import UserError
+from .widgets import PANEL_WIDTH, icon_button, well
 from .window import ImageView
 
 ZOOM = 1.8                     # preview pixels per point
-
-LIST_QSS = """
-QListWidget { background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.14);
-              border-radius: 12px; padding: 4px; outline: none; }
-QListWidget::item { color: white; border-radius: 6px; padding: 4px; }
-QListWidget::item:selected { background: rgba(120,170,255,0.38); }
-QListWidget::indicator { width: 15px; height: 15px; border-radius: 4px; border: 1px solid rgba(255,255,255,0.55); }
-QListWidget::indicator:checked { background: #ff6f7d; }
-"""
 
 
 def render_page(page, zoom: float = ZOOM) -> QImage:
@@ -86,11 +78,12 @@ class PdfRedactWindow(ToolWindow):
         self.subtitle.setText(f"{self.subtitle.text()}  ·  {n} page{'s' if n != 1 else ''}")
 
         row = QHBoxLayout()
+        row.setSpacing(20)
         left = QVBoxLayout()
         self.view = PageView(self)
-        left.addWidget(self.view, 1)
+        left.addWidget(well(self.view), 1)
         nav = QHBoxLayout()
-        self.prev, self.next = QPushButton("‹"), QPushButton("›")
+        self.prev, self.next = icon_button("left", "Previous page"), icon_button("right", "Next page")
         self.where = QLabel()
         for w in (self.prev, self.where, self.next):
             nav.addWidget(w)
@@ -111,6 +104,7 @@ class PdfRedactWindow(ToolWindow):
 
     def _side(self) -> QVBoxLayout:
         side = QVBoxLayout()
+        side.setSpacing(8)
         side.addWidget(section("Find a name, number or phrase"))
         r = QHBoxLayout()
         self.query = QLineEdit()
@@ -119,21 +113,22 @@ class PdfRedactWindow(ToolWindow):
         r.addWidget(self.query, 1)
         r.addWidget(self.find_btn)
         side.addLayout(r)
-        side.addWidget(section("Detect private details"))
+        side.addSpacing(8)
+        side.addWidget(section("Find private details"))
         self.kinds: dict[str, QCheckBox] = {}
         for k in PATTERNS:
             self.kinds[k] = QCheckBox(k)
             self.kinds[k].toggled.connect(lambda on, k=k: self._toggle_kind(k, on))
             side.addWidget(self.kinds[k])
+        side.addSpacing(8)
         side.addWidget(section("Will be removed"))
         self.list = QListWidget()
-        self.list.setFixedWidth(300)
-        self.list.setStyleSheet(LIST_QSS)
+        self.list.setFixedWidth(PANEL_WIDTH)
         side.addWidget(self.list, 1)
         self.hint = QLabel()
         self.hint.setObjectName("dim")
         self.hint.setWordWrap(True)
-        self.hint.setFixedWidth(300)
+        self.hint.setFixedWidth(PANEL_WIDTH)
         side.addWidget(self.hint)
         self.find_btn.clicked.connect(self.search)
         self.list.itemChanged.connect(lambda *_: self._update())
@@ -250,7 +245,7 @@ class UnlockWindow(ToolWindow):
     tool_name = "Unlock"
 
     def __init__(self, path, notify):
-        super().__init__("Unlock PDF", path, notify, size=(520, 270))
+        super().__init__("Unlock PDF", path, notify, size=(460, 270), compact=True)
         r = QHBoxLayout()
         r.addWidget(QLabel("Password"))
         self.pw = QLineEdit()

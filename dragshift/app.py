@@ -14,7 +14,7 @@ from PySide6.QtGui import (QAction, QColor, QCursor, QDesktopServices, QGuiAppli
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWidgets import QApplication, QFileDialog, QMenu, QSystemTrayIcon, QWidget
 
-from . import __version__, convert, glass, imaging, report, tools, tools_video, video
+from . import __version__, convert, glass, imaging, report, theme, tools, tools_video, video
 from .radial import Item, RadialMenu
 from .settings import Settings, SettingsWindow, WelcomeWindow, TRIGGERS
 from .toasts import ToastStack
@@ -35,10 +35,10 @@ IS_MAC = sys.platform == "darwin"
 from .handoff import ipc_name
 IPC_NAME = ipc_name()
 
-GLYPHS = {"Compress": "⇲", "Metadata": "ⓘ", "Redact": "▮", "Crop": "⌗", "Edit": "☼",
-          "Annotate": "✎", "Add BG": "▣", "Resize": "⤢", "Split": "✂", "Rotate": "⟳",
-          "Merge": "⧉", "Protect": "⚿", "Extract": "⧈", "Trim": "✂", "GIF": "∞", "Mute": "⊘",
-          "Frame": "◫", "Volume": "♫", "Join": "⊕", "Unlock": "⚷", "Edit text": "¶"}
+GLYPHS = {"Compress": "compress", "Metadata": "info", "Redact": "redact", "Crop": "crop", "Edit": "adjust",      # see icons.py
+          "Annotate": "pencil", "Add BG": "backdrop", "Resize": "resize", "Split": "split", "Rotate": "rotate-right",
+          "Merge": "merge", "Protect": "lock", "Extract": "extract", "Trim": "scissors", "GIF": "loop", "Mute": "mute",
+          "Frame": "camera", "Volume": "volume", "Join": "join", "Unlock": "unlock", "Edit text": "text-cursor"}
 
 HINTS = {
     "Compress": "Shrink file size", "Metadata": "View · remove GPS", "Redact": "Hide private info",
@@ -164,6 +164,7 @@ class DragShiftApp(QObject):
         self.toasts = ToastStack()
         self.menu = RadialMenu(self.build_rings, self.describe)
         self.menu.activated.connect(self.run_item)
+        self.menu.key_name = self.trigger_label().split()[0]
 
         # the watcher only manages menus it opened (drag mode); click-mode menus (tray, right-click,
         # Send To) must not be closed just because no mouse button is held
@@ -186,7 +187,8 @@ class DragShiftApp(QObject):
         self.tray = QSystemTrayIcon(make_tray_icon(), self)
         self.tray.setToolTip(f"{APP_NAME} — press {self.trigger_label()} while dragging a file")
         m = QMenu()
-        m.setStyleSheet(glass.QSS)
+        m.setStyleSheet(theme.qss())
+        self.qapp.styleHints().colorSchemeChanged.connect(lambda *_: m.setStyleSheet(theme.qss()))
         self.act_enabled = QAction("Enabled", m, checkable=True, checked=True)
         self.act_enabled.toggled.connect(lambda on: setattr(self.watcher, "enabled", on))
         m.addAction(self.act_enabled)
@@ -483,6 +485,7 @@ class DragShiftApp(QObject):
 
     def _settings_changed(self):
         self.watcher.set_key(self.settings.get("trigger"))
+        self.menu.key_name = self.trigger_label().split()[0]
         self.tray.setToolTip(f"{APP_NAME} — press {self.trigger_label()} while dragging a file")
 
     def show_welcome(self):

@@ -10,29 +10,15 @@ from PySide6.QtGui import QColor, QIcon, QImage, QPainter, QPixmap
 from PySide6.QtWidgets import (QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QPushButton,
                                QSpinBox, QVBoxLayout, QWidget)
 
-from . import pages
+from . import pages, theme
 from .convert import fitz
-from .glass import ACCENT_A, ACCENT_B
 from .pdf_preview import PagePreview
 from .tools import ToolWindow, toggle_row
+from .widgets import set_icon
 from .util import UserError, keep, release, ui_font
 
 THUMB = QSize(96, 124)
 BATCH = 8                       # pages rendered per background job
-
-GRID_QSS = """
-QListWidget { background: transparent; border: none; outline: none; }
-QListWidget::item { color: rgba(255,255,255,0.85); border-radius: 10px; padding: 4px; }
-QListWidget::item:selected { background: rgba(120,170,255,0.38); color: white; }
-QListWidget::item:hover:!selected { background: rgba(255,255,255,0.10); }
-"""
-
-TICK_QSS = f"""
-QListWidget::indicator {{ width: 18px; height: 18px; border-radius: 5px; border: 1px solid rgba(255,255,255,0.55);
-                          background: rgba(255,255,255,0.10); }}
-QListWidget::indicator:checked {{ background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 {ACCENT_A}, stop:1 {ACCENT_B});
-                                  border: 1px solid white; }}
-"""
 
 
 # ---------------------------------------------------------------- thumbnails
@@ -67,9 +53,9 @@ def placeholder(n: int) -> QIcon:
     p = QPainter(pm)
     p.setRenderHint(QPainter.Antialiasing)
     p.setPen(Qt.NoPen)
-    p.setBrush(QColor(255, 255, 255, 40))
+    p.setBrush(QColor(theme.current().control))
     p.drawRoundedRect(8, 0, THUMB.width() - 16, THUMB.height(), 6, 6)
-    p.setPen(QColor(255, 255, 255, 120))
+    p.setPen(QColor(theme.current().dim))
     p.setFont(ui_font(18, bold=True))
     p.drawText(pm.rect(), Qt.AlignCenter, str(n))
     p.end()
@@ -121,7 +107,7 @@ class SplitWindow(ToolWindow):
         h = QHBoxLayout()
         h.addWidget(QLabel("Pages"))
         self.ranges = QLineEdit()
-        self.ranges.setPlaceholderText("e.g. 1-3, 7, 10-12   ·   8- means page 8 to the end")
+        self.ranges.setPlaceholderText("For example 1-3, 7, 10-12. Type 8- for page 8 to the end.")
         self.ranges.setClearButtonEnabled(True)
         h.addWidget(self.ranges, 1)
         v.addLayout(h)
@@ -149,7 +135,7 @@ class SplitWindow(ToolWindow):
         self.grid.setIconSize(THUMB)
         self.grid.setFixedWidth(THUMB.width() + 136)
         self.grid.setUniformItemSizes(True)
-        self.grid.setStyleSheet(GRID_QSS + TICK_QSS)
+        self.grid.setObjectName("pages")
         for i in range(1, self.count + 1):
             self.grid.addItem(QListWidgetItem(placeholder(i), f"Page {i}\n"))
         self.grid.setCurrentRow(0)
@@ -254,7 +240,8 @@ class SplitWindow(ToolWindow):
     def _update_pick_button(self):
         self.pick_btn.setVisible(self.mode.checkedId() == 0)
         picked = self.preview.page + 1 in self.selected_pages()
-        self.pick_btn.setText("✓ Picked" if picked else "Pick this page")
+        self.pick_btn.setText("Picked" if picked else "Pick this page")
+        set_icon(self.pick_btn, "check" if picked else "plus")
 
     # ---- summary
     def _plan(self) -> tuple[bool, str]:

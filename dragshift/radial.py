@@ -14,17 +14,17 @@ from typing import Callable
 from PySide6.QtCore import (QEasingCurve, QObject, QPoint, QPointF, QRectF, QRunnable, Qt,
                             QThreadPool, QTimer, QVariantAnimation, Signal)
 from PySide6.QtGui import (QColor, QCursor, QFont, QGuiApplication, QImage, QPainter,
-                           QPainterPath, QPen, QPixmap, QRadialGradient)
+                           QPainterPath, QPainterPathStroker, QPixmap)
 from PySide6.QtWidgets import QWidget
 
-from . import glass
+from . import glass, icons
 from .util import resolve_shortcuts, ui_family
 
 
 @dataclass
 class Item:
     label: str
-    glyph: str = ""
+    glyph: str = ""          # an icon from icons.py
     run: Callable[[list[str]], None] | None = None
     key: str = ""
     hint: str = ""
@@ -35,7 +35,11 @@ R_OUT = 158         # outer radius of petals
 R_IN = 60           # inner radius of petals
 R_HUB = 50          # hub radius
 GAP_DEG = 3.2
-CORNER = 10
+CORNER = 12
+# enough colour in the glass that labels stay readable over any wallpaper
+TINT_LIGHT = (246, 246, 250, 0.52)
+TINT_DARK = (20, 21, 26, 0.52)
+INK, SNOW = QColor(24, 25, 30), QColor(255, 255, 255)
 
 
 def sector_path(c: QPointF, r0: float, r1: float, a0: float, a1: float) -> QPainterPath:
@@ -50,6 +54,15 @@ def sector_path(c: QPointF, r0: float, r1: float, a0: float, a1: float) -> QPain
     return path
 
 
+def rounded(path: QPainterPath, r: float) -> QPainterPath:
+    """`path` with its corners rounded, to match the glass."""
+    pen = QPainterPathStroker()
+    pen.setWidth(2 * r)
+    inner = path.subtracted(pen.createStroke(path))
+    pen.setJoinStyle(Qt.RoundJoin)
+    return inner.united(pen.createStroke(inner)).simplified()
+
+
 def angles(n: int, i: int) -> tuple[float, float]:
     span = 360.0 / n
     start = 90 + span / 2 - (i + 1) * span   # first petal centred at 12 o'clock, clockwise
@@ -61,6 +74,22 @@ class _RenderSig(QObject):
     done = Signal(int, int, QImage, bool)   # serial, petal count, image, is_light
 
 
+def render_glass(backdrop, n: int) -> tuple[QImage, bool]:
+    """The menu's glass with `n` slices over `backdrop` (a PIL image), and whether that's a bright one."""
+    from . import liquid
+    c = SIZE / 2
+    fields = [liquid.sdf_circle(SIZE, SIZE, c, c, R_HUB)]
+    for i in range(n):
+        a0, a1 = angles(n, i)
+        fields.append(liquid.sdf_ring_sector(SIZE, SIZE, c, c, R_IN, R_OUT, a0, a1, CORNER))
+    sdf = liquid.union(*fields)
+    light = liquid.is_bright(backdrop, sdf)
+    img, _ = liquid.render(backdrop, sdf, liquid.GlassStyle(), tint=TINT_LIGHT if light else TINT_DARK)
+    out = liquid.shadow(sdf, spread=26, opacity=0.42 if light else 0.30, offset=(0, 8))
+    out.alpha_composite(img)
+    return glass.qimage_from_pil(out), light
+
+
 class _RenderJob(QRunnable):
     def __init__(self, serial: int, n: int, backdrop):
         super().__init__()
@@ -69,18 +98,9 @@ class _RenderJob(QRunnable):
 
     def run(self):
         try:
-            from . import liquid
-            c = SIZE / 2
-            fields = [liquid.sdf_circle(SIZE, SIZE, c, c, R_HUB)]
-            for i in range(self.n):
-                a0, a1 = angles(self.n, i)
-                fields.append(liquid.sdf_ring_sector(SIZE, SIZE, c, c, R_IN, R_OUT, a0, a1, CORNER))
-            sdf = liquid.union(*fields)
-            img, light = liquid.render(self.backdrop, sdf, liquid.GlassStyle())
-            sh = liquid.shadow(sdf, spread=26, opacity=0.42 if light else 0.30, offset=(0, 8))
-            sh.alpha_composite(img)
+            img, light = render_glass(self.backdrop, self.n)
             try:
-                self.sig.done.emit(self.serial, self.n, glass.qimage_from_pil(sh), light)
+                self.sig.done.emit(self.serial, self.n, img, light)
             except RuntimeError:
                 pass
         except Exception:  # pragma: no cover - fall back to the painted glass
@@ -112,6 +132,7 @@ class RadialMenu(QWidget):
         self.hover = -1          # petal index, -2 = hub, -1 = none
         self.cursor_pos = QPointF(SIZE / 2, SIZE / 2)
         self.hub_text = ""
+        self.key_name = "Shift"   # what switches between Convert and Tools
         self.backdrop: QPixmap | None = None     # blurred, for the instant fallback
         self._raw_backdrop = None                 # PIL image for the liquid renderer
         self.liquid: dict[int, QImage] = {}       # petal count -> rendered glass
@@ -422,11 +443,13 @@ class RadialMenu(QWidget):
     # ------------------------------------------------------------ painting
     def _text_colors(self) -> tuple[QColor, QColor, QColor]:
         if self.is_light:
-            return QColor(28, 20, 44), QColor(28, 20, 44, 170), QColor(255, 255, 255, 120)
-        return QColor(255, 255, 255), QColor(255, 255, 255, 190), QColor(0, 0, 0, 110)
+            return INK, QColor(24, 25, 30, 200), QColor(255, 255, 255, 90)
+        return SNOW, QColor(255, 255, 255, 215), QColor(0, 0, 0, 90)
 
     def paintEvent(self, e):
-        p = QPainter(self)
+        self.paint_on(QPainter(self))
+
+    def paint_on(self, p: QPainter):
         p.setRenderHint(QPainter.Antialiasing)
         p.setRenderHint(QPainter.TextAntialiasing)
         p.setRenderHint(QPainter.SmoothPixmapTransform)
@@ -473,11 +496,11 @@ class RadialMenu(QWidget):
         r_mid = (R_IN + R_OUT) / 2
         self._text(p, QRectF(c.x() - R_OUT, c.y() - r_mid - 18, 2 * R_OUT, 18),
                    f"Can't convert {ext}", fg, shadow_col)
-        f.setPixelSize(10)
+        f.setPixelSize(11)
         f.setBold(False)
         p.setFont(f)
         self._text(p, QRectF(c.x() - R_OUT, c.y() - r_mid + 1, 2 * R_OUT, 16),
-                   "Images · PDF · Word · Text", fg_dim, None)
+                   "Pictures, PDF, Word, text, video, audio", fg_dim, None)
 
     def _paint_fallback(self, p: QPainter, c: QPointF, n: int):
         hub = QPainterPath()
@@ -501,7 +524,7 @@ class RadialMenu(QWidget):
         p.translate(pc + off)
         p.scale(k, k)
         p.translate(-pc)
-        # only the glass itself moves: the slice's own refraction, enlarged — no added light
+        # the slice's own refraction, enlarged
         if img is not None:
             p.save()
             p.setClipPath(path)
@@ -510,6 +533,10 @@ class RadialMenu(QWidget):
         else:
             glass.paint_glass(p, path, self.backdrop, QPointF(0, 0), tint=QColor(22, 18, 34, 62),
                               rainbow_alpha=140)
+        # and lit, so it's plain which slice will be used: bright on dark glass, dark on bright glass
+        lit = QColor(INK if self.is_light else SNOW)
+        lit.setAlphaF(0.86 * h)
+        p.fillPath(rounded(path, CORNER), lit)
         p.restore()
 
     def _paint_hub(self, p: QPainter, c: QPointF, fg: QColor, fg_dim: QColor, shadow_col: QColor):
@@ -520,22 +547,22 @@ class RadialMenu(QWidget):
         items = self.items
         hov = items[self.hover] if 0 <= self.hover < len(items) else None
         if hov is not None:
-            top, sub = hov.label if not hov.glyph else hov.label.title(), hov.hint or ""
+            top, sub = hov.label, hov.hint or ""
         else:
             ring_name = self.ring_names[self.ring_idx] if self.ring_names else ""
             top = self.hub_text
             if len(self.ring_names) > 1:
                 other = self.ring_names[(self.ring_idx + 1) % len(self.ring_names)]
-                sub = f"⇧ {other.upper()}"
+                sub = f"{self.key_name} for {other}"
             else:
-                sub = ring_name.upper()
+                sub = ring_name
         f = QFont(ui_family(True))
         f.setPixelSize(14)
         f.setBold(True)
         p.setFont(f)
         rect_top = QRectF(c.x() - R_HUB + 4, c.y() - 21, 2 * R_HUB - 8, 20)
         self._text(p, rect_top, top, fg, shadow_col)
-        f.setPixelSize(10)
+        f.setPixelSize(11)
         f.setBold(False)
         p.setFont(f)
         self._text(p, QRectF(c.x() - R_HUB + 6, c.y() + 2, 2 * R_HUB - 12, 28), sub, fg_dim, None,
@@ -557,22 +584,51 @@ class RadialMenu(QWidget):
         pt = QPointF(c.x() + (r + push) * math.cos(rad), c.y() - (r + push) * math.sin(rad))
         p.save()
         p.setOpacity(p.opacity() * (0.25 + 0.75 * self._swap))
-        col = QColor(255, 255, 255) if h > 0.5 else fg   # hovered petal is warm-lit: white text
+        if h > 0.5:                                      # the lit slice swaps its colours
+            fg, shadow_col = (SNOW if self.is_light else INK), None
+        col = fg
         f = QFont(ui_family(True))
+        f.setWeight(QFont.DemiBold)
         if it.glyph:
-            f.setPixelSize(int(18 + 3 * h))
+            size = 22 + 3 * h
+            icons.paint(p, it.glyph, QRectF(pt.x() - size / 2, pt.y() - 5 - size, size, size), col)
+            f.setPixelSize(12)
             p.setFont(f)
-            self._text(p, QRectF(pt.x() - 30, pt.y() - 24, 60, 24), it.glyph, col, shadow_col,
-                       Qt.AlignHCenter | Qt.AlignBottom)
-            f.setPixelSize(10)
-            f.setBold(True)
-            f.setLetterSpacing(QFont.AbsoluteSpacing, 0.7)
-            p.setFont(f)
-            self._text(p, QRectF(pt.x() - 42, pt.y() + 1, 84, 16), it.label.upper(), col, shadow_col)
+            self._text(p, QRectF(pt.x() - 44, pt.y() + 1, 88, 17), it.label, col, shadow_col)
         else:
-            f.setPixelSize(int(14 + 2 * h))
-            f.setBold(True)
-            f.setLetterSpacing(QFont.AbsoluteSpacing, 0.9)
+            f.setPixelSize(int(15 + h))
             p.setFont(f)
-            self._text(p, QRectF(pt.x() - 42, pt.y() - 12, 84, 24), it.label, col, shadow_col)
+            self._text(p, QRectF(pt.x() - 44, pt.y() - 12, 88, 24), it.label, col, shadow_col)
         p.restore()
+
+
+def sample_picture(width: int) -> QPixmap:
+    """A drawing of the open menu over a desktop, for the Welcome window."""
+    from PIL import Image
+    ramp = [(255, 168, 120), (236, 108, 148), (122, 98, 214), (56, 124, 226)]
+    small = Image.new("RGB", (4, 4))
+    small.putdata([ramp[min(3, (x + y) // 2)] for y in range(4) for x in range(4)])
+    desk = small.resize((SIZE, SIZE), Image.BICUBIC)
+    names = (("Compress", "compress"), ("Resize", "resize"), ("Crop", "crop"), ("Edit", "adjust"),
+             ("Annotate", "pencil"), ("Redact", "redact"), ("Add BG", "backdrop"), ("Metadata", "info"))
+    menu = RadialMenu(lambda _: {}, lambda _: "")
+    menu.rings, menu.ring_names = {"Tools": [Item(n, g, hint="Hide private info" if n == "Redact" else "") for n, g in names]}, ["Tools"]
+    img, menu.is_light = render_glass(desk, len(names))
+    menu.liquid = {len(names): img}
+    menu.hover, menu.spring = 5, [1.0 if i == 5 else 0.0 for i in range(len(names))]
+    k = 2.0
+    pm = QPixmap(round(width * k), round(width * k))
+    pm.fill(Qt.transparent)
+    p = QPainter(pm)
+    p.setRenderHint(QPainter.Antialiasing)
+    p.setRenderHint(QPainter.SmoothPixmapTransform)
+    clip = QPainterPath()
+    clip.addRoundedRect(QRectF(pm.rect()), 14 * k, 14 * k)
+    p.setClipPath(clip)
+    p.drawImage(pm.rect(), glass.qimage_from_pil(desk))
+    p.scale(pm.width() / SIZE, pm.height() / SIZE)
+    menu.paint_on(p)
+    p.end()
+    menu.deleteLater()
+    pm.setDevicePixelRatio(k)
+    return pm

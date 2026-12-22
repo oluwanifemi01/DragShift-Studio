@@ -1,74 +1,89 @@
-"""Frameless liquid-glass window + an image view used by all editors."""
+"""The window every tool lives in, and the image view the editors share.
+
+Windows use the computer's own title bar, so moving, snapping, resizing and closing work the way
+people expect on Mac, Windows and Linux, and follow its light or dark setting."""
 from __future__ import annotations
 
 import sys
 
-from PySide6.QtCore import QPoint, QPointF, QRectF, Qt, Signal
-from PySide6.QtGui import QColor, QImage, QPainter, QPixmap
-from PySide6.QtWidgets import (QHBoxLayout, QLabel, QPushButton, QSizeGrip, QVBoxLayout,
-                               QWidget)
+import shiboken6
+from PySide6.QtCore import QPointF, QRectF, Qt, Signal
+from PySide6.QtGui import QColor, QGuiApplication, QImage, QKeySequence, QPainter, QPixmap, QShortcut
+from PySide6.QtWidgets import QAbstractButton, QAbstractSpinBox, QLayout, QLineEdit, QPushButton, QVBoxLayout, QWidget
 
-from . import glass
+from . import theme
+from .widgets import FileLabel, set_icon
 
-IS_WIN = sys.platform == "win32"
+MARGIN = 20
 
 
 class GlassWindow(QWidget):
-    """Top-level glass window with its own title bar. Put content in `self.body`."""
+    """Top-level window. Put content in `self.body`. `compact` windows are always exactly as tall
+    as what's in them; the others can be resized."""
 
-    def __init__(self, title: str, parent=None, size=(760, 640)):
+    def __init__(self, title: str, parent=None, size=(760, 640), compact: bool = False):
         super().__init__(parent)
         self.setWindowTitle(f"{title} — DragShift")
-        self.setWindowFlags(Qt.Window | Qt.FramelessWindowHint)
-        self.setAttribute(Qt.WA_TranslucentBackground)
+        self.setWindowFlags(Qt.Window)
         self.setAttribute(Qt.WA_DeleteOnClose)
-        self.setObjectName("glassRoot")
-        self.setStyleSheet(glass.QSS)
-        self.resize(*size)
-        self._drag: QPoint | None = None
-        self._acrylic = False
-        self.radius = 18
-        self.liquid = glass.LiquidBacking(self, self.radius)
-        self.liquid.changed.connect(self.update)
-        self._fade = 0.0
+        self.setAttribute(Qt.WA_StyledBackground)
+        self.setObjectName("window")
+        self.setAttribute(Qt.WA_ContentsMarginsRespectsSafeArea, False)     # the title bar already keeps clear of the notch
+        self.compact = compact
+        self._placed = False
+        self.body = QVBoxLayout(self)
+        self.body.setContentsMargins(MARGIN, 14, MARGIN, MARGIN)
+        self.body.setSpacing(12)
+        if compact:
+            strut = QWidget()                 # keeps the width while the height follows the content
+            strut.setFixedSize(size[0] - 2 * MARGIN, 0)
+            self.body.addWidget(strut)
+            self.body.setContentsMargins(MARGIN, 2, MARGIN, MARGIN)     # the strut brings its own gap
+            self.body.setSizeConstraint(QLayout.SetFixedSize)
+        else:
+            self.resize(*size)
+        QShortcut(QKeySequence.Close, self, activated=self.close)
+        self.setStyleSheet(theme.qss())
+        QGuiApplication.styleHints().colorSchemeChanged.connect(self._recolor)
 
-        outer = QVBoxLayout(self)
-        outer.setContentsMargins(14, 8, 14, 12)
-        outer.setSpacing(8)
+    def _recolor(self, *_):
+        """The computer switched between light and dark."""
+        self.setStyleSheet(theme.qss())
+        for b in self.findChildren(QPushButton):
+            if b.property("glyph"):
+                set_icon(b, b.property("glyph"))
+        for l in self.findChildren(FileLabel):
+            l.recolor()
+        self._title_bar()
+        self.update()
 
-        bar = QHBoxLayout()
-        self.title_label = QLabel(title)
-        self.title_label.setObjectName("title")
-        bar.addWidget(self.title_label)
-        bar.addStretch(1)
-        close = QPushButton("✕")
-        close.setObjectName("chrome")
-        close.setToolTip("Close (Esc)")
-        close.clicked.connect(self.close)
-        bar.addWidget(close)
-        outer.addLayout(bar)
+    def _title_bar(self):
+        if sys.platform == "darwin" and self.isVisible():
+            from . import platform_mac
+            platform_mac.blend_title_bar(self, theme.current().surface)
 
-        self.body = QVBoxLayout()
-        self.body.setSpacing(10)
-        outer.addLayout(self.body, 1)
-
-        grip_row = QHBoxLayout()
-        grip_row.addStretch(1)
-        grip = QSizeGrip(self)
-        grip.setFixedSize(14, 14)
-        grip_row.addWidget(grip)
-        grip_row.setContentsMargins(0, 0, 0, 0)
-        outer.addLayout(grip_row)
+    def _adopt(self):
+        """Give every widget to its parent. One put in a row before the row was in the window still
+        counts as Python's own, and would be deleted twice (a crash) if the app quits meanwhile."""
+        for w in self.findChildren(QWidget):
+            if shiboken6.ownedByPython(w):
+                w.setParent(w.parentWidget())
 
     # ---- window behaviour
-    def present(self):
-        """Centre on the cursor's screen, capture what's behind, then show."""
-        from PySide6.QtGui import QCursor, QGuiApplication
+    def _place(self):
+        """Centre on the screen the pointer is on."""
+        from PySide6.QtGui import QCursor
         scr = (QGuiApplication.screenAt(QCursor.pos()) or QGuiApplication.primaryScreen()).availableGeometry()
-        self.resize(min(self.width(), scr.width() - 40), min(self.height(), scr.height() - 40))
+        if self.compact:
+            self.layout().activate()
+        else:
+            self.resize(min(self.width(), scr.width() - 40), min(self.height(), scr.height() - 60))
         self.move(scr.center() - self.rect().center())
         self._placed = True
-        self.liquid.capture_at(self.frameGeometry())
+
+    def present(self):
+        """Place the window, then bring it to the front."""
+        self._place()
         self.show()
         if sys.platform == "darwin":
             from . import platform_mac
@@ -78,67 +93,25 @@ class GlassWindow(QWidget):
 
     def showEvent(self, e):
         super().showEvent(e)
-        if not getattr(self, "_placed", False):
-            scr = self.screen().availableGeometry()
-            self.move(scr.center() - self.rect().center())
-            self._placed = True
-            self.liquid.capture_at(self.frameGeometry())
-        self.liquid.excluded = glass.exclude_from_capture(int(self.winId()))
+        if not self._placed:
+            self._place()
+        for b in self.findChildren(QAbstractButton):
+            if b.focusPolicy() == Qt.StrongFocus:
+                b.setFocusPolicy(Qt.TabFocus)      # a click shouldn't leave a focus ring behind; Tab still does
+        for s in self.findChildren(QAbstractSpinBox):
+            s.findChild(QLineEdit).setTextMargins(6, 0, 0, 0)      # stylesheet padding doesn't reach it
+        self._title_bar()
+        self._adopt()
 
-    def moveEvent(self, e):
-        super().moveEvent(e)
-        self._stale()
-
-    def resizeEvent(self, e):
-        super().resizeEvent(e)
-        glass.apply_shape(self, glass.rounded_rect_path(QRectF(self.rect()), self.radius))
-        self._stale()
-
-    def _stale(self):
-        if not self.isVisible():
-            return
-        if self.liquid.excluded:
-            self.liquid.moved()
-        elif self.liquid.image is not None:
-            # can't re-capture behind ourselves: switch to the system blur instead
-            self.liquid.image = None
-            if IS_WIN and not self._acrylic:
-                self._acrylic = glass.enable_acrylic(int(self.winId()))
-            self.update()
+    def closeEvent(self, e):
+        self._adopt()
+        super().closeEvent(e)
 
     def keyPressEvent(self, e):
         if e.key() == Qt.Key_Escape:
             self.close()
         else:
             super().keyPressEvent(e)
-
-    def mousePressEvent(self, e):
-        if e.button() == Qt.LeftButton and e.position().y() < 40:
-            handle = self.windowHandle()
-            if handle is not None and handle.startSystemMove():
-                return  # native move: snapping etc.
-            self._drag = e.globalPosition().toPoint() - self.frameGeometry().topLeft()
-
-    def mouseMoveEvent(self, e):
-        if self._drag is not None:
-            self.move(e.globalPosition().toPoint() - self._drag)
-
-    def mouseReleaseEvent(self, e):
-        self._drag = None
-
-    def paintEvent(self, e):
-        p = QPainter(self)
-        p.setRenderHint(QPainter.Antialiasing)
-        r = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
-        path = glass.rounded_rect_path(r, self.radius)
-        img = self.liquid.image
-        if img is not None and not img.isNull() and img.size() == self.size():
-            p.drawImage(0, 0, img)
-            # large surfaces need more opacity than a menu so content stays readable
-            glass.paint_glass(p, path, tint=QColor(22, 17, 34, 150), rainbow_alpha=150)
-        else:
-            tint = QColor(30, 24, 44, 125) if self._acrylic else QColor(38, 30, 56, 228)
-            glass.paint_glass(p, path, tint=tint, rainbow_alpha=150)
 
 
 class ImageView(QWidget):
@@ -162,7 +135,7 @@ class ImageView(QWidget):
     def target_rect(self) -> QRectF:
         if self.image.isNull():
             return QRectF()
-        avail = QRectF(self.rect()).adjusted(8, 8, -8, -8)
+        avail = QRectF(self.rect()).adjusted(10, 10, -10, -10)
         s = min(avail.width() / self.image.width(), avail.height() / self.image.height())
         w, h = self.image.width() * s, self.image.height() * s
         return QRectF(avail.center().x() - w / 2, avail.center().y() - h / 2, w, h)
@@ -194,8 +167,8 @@ class ImageView(QWidget):
         p.setRenderHint(QPainter.SmoothPixmapTransform)
         p.setRenderHint(QPainter.Antialiasing)
         t = self.target_rect()
-        # checkerboard so transparency is visible
-        p.fillRect(t, QColor(255, 255, 255, 30))
+        # a grey tint so see-through parts show
+        p.fillRect(t, QColor(128, 128, 128, 40))
         p.drawPixmap(t, self.pix, QRectF(self.pix.rect()))
         self.paint_overlay(p, t)
 

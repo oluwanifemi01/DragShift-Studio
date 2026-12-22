@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import sys
 from pathlib import Path
 
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".heic", ".heif", ".tif", ".tiff",
@@ -134,11 +135,32 @@ _TEXT = ["Segoe UI Variable Text", "Segoe UI", "SF Pro Text", "SF Pro", "Helveti
          "Inter", "Cantarell", "Noto Sans", "Ubuntu", "DejaVu Sans"]
 
 
+def _draws(family: str) -> bool:
+    """Does text in this font really leave ink?"""
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QFont, QImage, QPainter
+    img = QImage(80, 24, QImage.Format_Grayscale8)
+    img.fill(0)
+    p = QPainter(img)
+    f = QFont(family)
+    f.setPixelSize(16)
+    p.setFont(f)
+    p.setPen(Qt.white)
+    p.drawText(img.rect(), Qt.AlignCenter, "WEBP 43")
+    p.end()
+    return sum(img.pixelColor(x, y).value() > 90 for x in range(80) for y in range(24)) > 40
+
+
 def ui_family(display: bool = True) -> str:
     """First UI font that is really installed. Never ask Qt for a missing family: on macOS 26
     an unknown family can resolve to a font that draws nothing (labels vanish)."""
     if display not in _FONT_FAMILY:
-        from PySide6.QtGui import QFontDatabase
+        from PySide6.QtGui import QFontDatabase, QGuiApplication
+        if sys.platform == "darwin" and QGuiApplication.platformName() == "cocoa":
+            system = QGuiApplication.font().family()      # San Francisco, by its private name
+            if _draws(system):
+                _FONT_FAMILY[display] = system
+                return system
         have = set(QFontDatabase.families())
         pick = next((f for f in (_DISPLAY if display else _TEXT) if f in have), None)
         if pick is None:

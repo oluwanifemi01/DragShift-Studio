@@ -22,7 +22,7 @@ class GlassStyle:
     bezel: float = 22.0        # px width of the curved edge where light bends
     strength: float = 16.0     # max displacement in px at the very edge
     dispersion: float = 0.32   # extra bend for blue vs red (rainbow fringe)
-    blur: float = 2.2          # Liquid Glass stays fairly clear
+    blur: float = 4.0          # clear enough to see through, soft enough to read on
     saturation: float = 1.45
     spec: float = 0.95         # specular rim intensity
     light: tuple[float, float] = (-0.55, -0.83)  # direction *towards* the light (top-left)
@@ -99,6 +99,10 @@ def luminance(rgb: np.ndarray, mask: np.ndarray | None = None) -> float:
     return float(l.mean())
 
 
+def is_bright(backdrop: Image.Image, sdf: np.ndarray) -> bool:
+    return luminance(np.asarray(backdrop.convert("RGB"), np.float32), np.clip(0.5 - sdf, 0, 1)) > 0.62
+
+
 def render(backdrop: Image.Image, sdf: np.ndarray, style: GlassStyle = GlassStyle(),
            tint: tuple[int, int, int, float] | None = None) -> tuple[Image.Image, bool]:
     """Return (RGBA glass image, is_light). `backdrop` must match sdf's size."""
@@ -128,7 +132,7 @@ def render(backdrop: Image.Image, sdf: np.ndarray, style: GlassStyle = GlassStyl
             # sample from further inside: the rim bends the scene like a thick lens edge
             out[by, bx, ch] = _bilinear(src[..., ch], fx - nxb * mag, fy - nyb * mag)
     inside = alpha > 0
-    is_light = luminance(np.asarray(bg, np.float32), alpha) > 0.62
+    is_light = is_bright(bg, sdf)
 
     # adaptive tint keeps text legible on any wallpaper
     if tint is None:
