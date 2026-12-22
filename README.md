@@ -152,7 +152,7 @@ DragShift Studio is based on **[DragShift](https://github.com/llamaboi55/DragShi
 
 What DragShift Studio adds: the video tools (including joining and light editing), the audio tools (with bundled [ffmpeg](https://ffmpeg.org) through [`imageio-ffmpeg`](https://github.com/imageio/imageio-ffmpeg)), progress and cancel for long jobs, and page-range PDF splitting.
 
-[MIT](LICENSE): free to use, modify and share. The original copyright notice is kept in the license.
+DragShift Studio is free software under the [GNU AGPL-3.0](LICENSE): use it, share it and change it, and if you share a changed version, share its source code under the same license. The app bundles PyMuPDF (AGPL-3.0) and a GPL build of ffmpeg, which is why it isn't MIT as a whole. The original DragShift code is under the [MIT License](LICENSE-MIT), and that notice is kept. See [THIRD_PARTY.md](THIRD_PARTY.md) for everything that's bundled.
 
 ## Run from source
 

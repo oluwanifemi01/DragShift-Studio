@@ -71,8 +71,8 @@ class JoinWindow(VideoToolWindow):
         self.detail.setWordWrap(True)
         self.body.addWidget(self.detail)
         self.body.addLayout(self.footer(f"Join {len(self.paths)} videos", self.save))
-        self.up.clicked.connect(lambda: self.move(-1))
-        self.down.clicked.connect(lambda: self.move(1))
+        self.up.clicked.connect(lambda: self.shift_clip(-1))
+        self.down.clicked.connect(lambda: self.shift_clip(1))
         self.list.model().rowsMoved.connect(lambda *_: self._update())
         self.list.setCurrentRow(0)
         self._update()
@@ -89,7 +89,7 @@ class JoinWindow(VideoToolWindow):
     def order(self) -> list[Path]:
         return [Path(self.list.item(r).data(Qt.UserRole)) for r in range(self.list.count())]
 
-    def move(self, step: int):
+    def shift_clip(self, step: int):
         r = self.list.currentRow()
         to = r + step
         if r < 0 or not 0 <= to < self.list.count():

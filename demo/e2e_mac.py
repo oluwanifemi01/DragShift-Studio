@@ -23,7 +23,8 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 import dragshift.convert  # noqa: E402,F401  (HEIC support for verifiers)
 from e2e_windows import (make_files, img_ok, pdf_pages, v_format, v_pages_to_images,  # noqa: E402
-                         v_combined, v_pdf_n, v_rotated, v_pdf_compress, v_merged)
+                         v_combined, v_pdf_n, v_rotated, v_pdf_compress, v_merged,
+                         v_media, make_media)
 
 OUT = ROOT / "e2e_mac_out"
 (OUT / "shots").mkdir(parents=True, exist_ok=True)
@@ -146,7 +147,7 @@ def open_finder_window():
 def arrange(names: list[str]):
     """Place icons in the Finder window at known spots; convert to screen coordinates."""
     for i, n in enumerate(names):
-        osa(f'tell application "Finder" to set position of item "{n}" of front window to {{80, {60 + i * 115}}}')
+        osa(f'tell application "Finder" to set position of item "{n}" of front window to {{{80 + i // 5 * 150}, {60 + i % 5 * 115}}}')
     time.sleep(0.8)
     b = osa('tell application "Finder" to get bounds of front window')
     try:
@@ -350,7 +351,8 @@ def v_no_meta(outs, srcs):
     return "0 metadata fields left"
 
 
-SOURCES = ["D-Photo.jpg", "D-Report.pdf", "D-Appendix.pdf", "D-Letter.docx", "D-Graphic.png"]
+SOURCES = ["D-Photo.jpg", "D-Report.pdf", "D-Appendix.pdf", "D-Letter.docx", "D-Graphic.png",
+           "D-ClipA.mp4", "D-ClipB.mp4", "D-Song.mp3"]
 POS: dict = {}
 
 
@@ -363,6 +365,7 @@ def main():
     open_finder_window()
     empty = Image.open(shot("00_empty"))
     make_files(DESK, "D-")
+    make_media(DESK, "D-")
     for p in DESK.glob("D-*"):
         if p.name not in SOURCES:
             p.unlink()
@@ -421,6 +424,10 @@ def main():
         run("Add BG (window, Enter)", ["D-Graphic.png"], "Tools", "Add BG",
             v_dims(lambda a, b: b[0] > a[0] and b[1] > a[1]), enter_after(2.5))
         run("Metadata: remove all (Enter)", ["D-Photo.jpg"], "Tools", "Metadata", v_no_meta, enter_after())
+        run("MP4 → MOV", ["D-ClipA.mp4"], "Convert", "MOV", v_media(".mov", 2))
+        run("MP3 → WAV", ["D-Song.mp3"], "Convert", "WAV", v_media(".wav", 3, picture=False))
+        run("Join 2 videos (window, Enter)", ["D-ClipA.mp4", "D-ClipB.mp4"], "Tools", "Join", v_media(".mp4", 4),
+            enter_after(3.0), multi=True)
     except Exception:
         log("ABORTED\n" + traceback.format_exc())
     finally:

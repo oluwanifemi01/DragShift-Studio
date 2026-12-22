@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Build dragshift_<version>_<arch>.deb from the PyInstaller folder in dist/dragshift.
-#   usage: packaging/linux/build-deb.sh 1.2.0
+#   usage: packaging/linux/build-deb.sh   (the version is read from dragshift/__init__.py)
 set -euo pipefail
-VERSION="${1:-1.2.0}"
 ARCH="$(dpkg --print-architecture)"
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+VERSION="$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' "$ROOT/dragshift/__init__.py")"
 PKG="$ROOT/build/deb/dragshift_${VERSION}_${ARCH}"
 rm -rf "${PKG:?}"
 mkdir -p "$PKG/DEBIAN" "$PKG/opt" "$PKG/usr/bin" "$PKG/usr/share/applications" \
@@ -16,7 +16,7 @@ for s in 16 24 32 48 64 128 256 512; do
   d="$PKG/usr/share/icons/hicolor/${s}x${s}/apps"; mkdir -p "$d"
   python3 -c "from PIL import Image; Image.open('$ROOT/dragshift/assets/dragshift.png').resize(($s,$s), Image.LANCZOS).save('$d/dragshift.png')"
 done
-install -m644 "$ROOT/LICENSE" "$PKG/usr/share/doc/dragshift/copyright"
+cat "$ROOT/LICENSE-MIT" "$ROOT/THIRD_PARTY.md" "$ROOT/LICENSE" > "$PKG/usr/share/doc/dragshift/copyright"
 SIZE=$(du -sk "$PKG" | cut -f1)
 cat > "$PKG/DEBIAN/control" <<CTRL
 Package: dragshift

@@ -1,8 +1,6 @@
 ; Inno Setup script — per-user install, no admin rights needed.
-#define AppVersion GetEnv("DS_VERSION")
-#if AppVersion == ""
-  #define AppVersion "1.1.0"
-#endif
+; The version comes from the .exe that was just built (set once, in dragshift/__init__.py).
+#define AppVersion GetVersionNumbersString(AddBackslash(SourcePath) + "..\dist\DragShift\DragShift.exe")
 
 [Setup]
 AppId={{6C1E2B0A-7D5F-4E8B-9F3A-D7A5F1C2B3E4}
