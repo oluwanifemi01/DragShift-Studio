@@ -113,6 +113,14 @@ LONG = ("The committee reviewed the annual report and agreed that the changes ma
         "and the reasons for the delay in opening it to the public.")
 
 
+def test_the_file_is_not_held_open(pdf):
+    """Windows won't move, rename or delete a file that is still open."""
+    d = PdfText(pdf)
+    assert "<memory" in repr(d.doc)       # not opened from the path
+    pdf.rename(pdf.with_name("Moved.pdf"))
+    assert change(d, "1200", "2100").font == "original"
+
+
 def test_wrapped_lines_read_as_one_paragraph(tmp_path):
     d = PdfText(subset_font_pdf(tmp_path / "Long.pdf", (LONG, "A separate paragraph.")))
     para = d.paragraphs(0)[index(d, "committee")]

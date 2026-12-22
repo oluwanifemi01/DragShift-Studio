@@ -218,6 +218,14 @@ def test_progress_reaches_the_end(clip):
     assert seen and seen[-1] == pytest.approx(1.0) and seen == sorted(seen)
 
 
+def test_progress_never_goes_backwards():
+    seen = []
+    ctl = video.Control(seen.append)
+    for frac in (0.58, 0.82, 0.52, 1.0):      # ffmpeg does this on some computers
+        ctl.report(frac)
+    assert seen == [0.58, 0.82, 1.0]
+
+
 def test_cancel_leaves_nothing(clip):
     ctl = video.Control()
     ctl.cancel()
