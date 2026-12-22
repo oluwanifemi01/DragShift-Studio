@@ -557,7 +557,7 @@ class PdfText:
 
     def __init__(self, src: str | Path):
         self.src = Path(src)
-        self.doc = open_pdf(src)
+        self.doc = open_pdf(src, in_memory=True)
         make_upright(self.doc)
         self.signed = self.doc.get_sigflags() > 0
         self.book = FontBook(self.doc)
