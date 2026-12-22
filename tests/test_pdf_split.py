@@ -137,14 +137,97 @@ def test_window_typing_selects_pages(qapp, pdf):
     assert w.summary.text().startswith("1 PDF with 4 pages")
 
 
-def test_window_clicking_pages_writes_ranges(qapp, pdf):
+def tick(w, page, on=True):
+    from PySide6.QtCore import Qt
+    w.grid.item(page - 1).setCheckState(Qt.Checked if on else Qt.Unchecked)
+
+
+def ticked(w):
+    from PySide6.QtCore import Qt
+    return [i + 1 for i in range(w.count) if w.grid.item(i).data(Qt.CheckStateRole) == Qt.Checked
+            or w.grid.item(i).checkState() == Qt.Checked]
+
+
+def test_window_ticking_pages_writes_ranges(qapp, pdf):
     from dragshift.tools_pdf import SplitWindow
     w = SplitWindow(pdf, Notes())
-    w.ranges.setText("")
     for page in (5, 6, 7, 1):
-        w.grid.item(page - 1).setSelected(True)
-    assert w.ranges.text() == "1, 5-7"
-    assert w.primary_btn.isEnabled()
+        tick(w, page)
+    assert w.ranges.text() == "1, 5-7" and w.primary_btn.isEnabled()
+    tick(w, 6, False)
+    assert w.ranges.text() == "1, 5, 7"
+    w.ranges.setText("2-3")
+    assert ticked(w) == [2, 3]
+
+
+def test_window_looking_at_a_page_does_not_pick_it(qapp, pdf):
+    from dragshift.tools_pdf import SplitWindow
+    w = SplitWindow(pdf, Notes())
+    first = w.preview.image()
+    w.grid.setCurrentRow(3)
+    assert w.preview.page == 3 and w.preview.image() != first
+    assert "4 of 10" in w.preview.where.text()
+    assert w.ranges.text() == "" and not w.primary_btn.isEnabled()
+    w.preview.next_btn.click()
+    assert w.grid.currentRow() == 4 and w.preview.page == 4
+    w.pick_btn.click()                          # pick the page being looked at
+    assert w.ranges.text() == "5" and ticked(w) == [5]
+    w.pick_btn.click()
+    assert w.ranges.text() == ""
+
+
+def test_window_preview_ends_and_typed_pages(qapp, pdf):
+    from dragshift.tools_pdf import SplitWindow
+    w = SplitWindow(pdf, Notes())
+    assert not w.preview.back_btn.isEnabled()
+    w.ranges.setText("1-3, 10")                 # shows the page just typed
+    assert w.preview.page == 9 and not w.preview.next_btn.isEnabled()
+
+
+def test_window_preview_zoom(qapp, pdf):
+    from dragshift.tools_pdf import SplitWindow
+    w = SplitWindow(pdf, Notes())
+    fit = w.preview.image().width()
+    w.preview.zoom_in.click()
+    assert w.preview.image().width() > fit
+    w.preview.fit_btn.click()
+    assert w.preview.image().width() == fit
+
+
+def test_window_says_where_each_page_goes(qapp, pdf):
+    from dragshift.tools_pdf import SplitWindow
+    w = SplitWindow(pdf, Notes())
+    label = lambda page: w.grid.item(page - 1).text()
+    w.ranges.setText("9-10, 1")
+    assert "PDF 1" in label(9) and "PDF 2" in label(1) and "PDF" not in label(5)
+    w.output.button(1).click()                  # all in one, in the order typed
+    assert "page 1" in label(9) and "page 3" in label(1)
+    w.mode.button(1).click()
+    w.every.setValue(4)
+    assert "PDF 1" in label(4) and "PDF 2" in label(5) and "PDF 3" in label(10)
+    w.grid.setCurrentRow(6)                     # can still look around, but there's nothing to tick
+    assert w.preview.page == 6 and not ticked(w)
+    w.mode.button(0).click()
+    assert ticked(w) == [1, 9, 10]              # the picks are still there
+
+
+def test_window_does_not_hold_the_file_open(qapp, pdf):
+    from dragshift.tools_pdf import SplitWindow
+    w = SplitWindow(pdf, Notes())
+    assert "<memory" in repr(w.preview.doc)
+
+
+def test_window_survives_a_page_that_cannot_be_drawn(qapp, pdf, monkeypatch):
+    from dragshift.tools_pdf import SplitWindow
+    w = SplitWindow(pdf, Notes())
+
+    def broken(*_a, **_k):
+        raise RuntimeError("damaged")
+    monkeypatch.setattr(type(w.preview.doc[0]), "get_pixmap", broken)
+    w.grid.setCurrentRow(2)
+    assert "can't be shown" in w.preview.paper.text()
+    tick(w, 3)
+    assert w.primary_btn.isEnabled()            # it can still be split
 
 
 def test_window_bad_text_disables_split(qapp, pdf):

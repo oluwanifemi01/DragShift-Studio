@@ -1,4 +1,4 @@
-"""PDF Split window: pick pages (click thumbnails or type ranges), every N pages, or every page.
+"""PDF Split window: pick pages (tick them or type ranges), every N pages, or every page.
 
 Thumbnails render in the background a few pages at a time, so big PDFs open instantly."""
 from __future__ import annotations
@@ -7,11 +7,13 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject, QRunnable, QSize, Qt, QThreadPool, QTimer, Signal
 from PySide6.QtGui import QColor, QIcon, QImage, QPainter, QPixmap
-from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QLabel, QLineEdit, QListView,
-                               QListWidget, QListWidgetItem, QSpinBox, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QPushButton,
+                               QSpinBox, QVBoxLayout, QWidget)
 
 from . import pages
-from .convert import fitz, open_pdf
+from .convert import fitz
+from .glass import ACCENT_A, ACCENT_B
+from .pdf_preview import PagePreview
 from .tools import ToolWindow, toggle_row
 from .util import UserError, keep, release, ui_font
 
@@ -23,6 +25,13 @@ QListWidget { background: transparent; border: none; outline: none; }
 QListWidget::item { color: rgba(255,255,255,0.85); border-radius: 10px; padding: 4px; }
 QListWidget::item:selected { background: rgba(120,170,255,0.38); color: white; }
 QListWidget::item:hover:!selected { background: rgba(255,255,255,0.10); }
+"""
+
+TICK_QSS = f"""
+QListWidget::indicator {{ width: 18px; height: 18px; border-radius: 5px; border: 1px solid rgba(255,255,255,0.55);
+                          background: rgba(255,255,255,0.10); }}
+QListWidget::indicator:checked {{ background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 {ACCENT_A}, stop:1 {ACCENT_B});
+                                  border: 1px solid white; }}
 """
 
 
@@ -73,11 +82,11 @@ class SplitWindow(ToolWindow):
     MODES = ["Pick pages", "Every few pages", "Every page"]
 
     def __init__(self, path, notify):
-        super().__init__("Split PDF", path, notify, size=(780, 640))
-        with open_pdf(self.path) as doc:
-            self.count = doc.page_count
+        super().__init__("Split PDF", path, notify, size=(1040, 820))
+        self.preview = PagePreview(self.path)
+        self.count = self.preview.count
         self.subtitle.setText(f"{self.subtitle.text()}  ·  {self.count} page{'s' if self.count != 1 else ''}")
-        self._syncing = False
+        self._syncing = self._marking = False
         self._alive = True
         self.destroyed.connect(lambda *_: setattr(self, "_alive", False))
 
@@ -85,7 +94,7 @@ class SplitWindow(ToolWindow):
         self.body.addLayout(row)
         self._build_pick()
         self._build_every()
-        self._build_grid()
+        self._build_pages()
 
         self.summary = QLabel()
         self.summary.setObjectName("big")
@@ -97,7 +106,9 @@ class SplitWindow(ToolWindow):
         self.output.idClicked.connect(lambda *_: self._update())
         self.every.valueChanged.connect(lambda *_: self._update())
         self.ranges.textChanged.connect(self._typed)
-        self.grid.itemSelectionChanged.connect(self._clicked)
+        self.grid.itemChanged.connect(self._ticked)
+        self.grid.currentRowChanged.connect(self._look)
+        self.preview.turned.connect(self.grid.setCurrentRow)
         self._update()
         self._load_thumbs(0)
         QTimer.singleShot(0, self.ranges.setFocus)
@@ -132,24 +143,26 @@ class SplitWindow(ToolWindow):
         h.addStretch(1)
         self.body.addWidget(self.every_box)
 
-    def _build_grid(self):
+    def _build_pages(self):
+        row = QHBoxLayout()
         self.grid = QListWidget()
-        self.grid.setViewMode(QListView.IconMode)
         self.grid.setIconSize(THUMB)
-        self.grid.setGridSize(QSize(THUMB.width() + 16, THUMB.height() + 30))
-        self.grid.setResizeMode(QListView.Adjust)
-        self.grid.setMovement(QListView.Static)
-        self.grid.setSelectionMode(QAbstractItemView.MultiSelection)   # click toggles a page
+        self.grid.setFixedWidth(THUMB.width() + 136)
         self.grid.setUniformItemSizes(True)
-        self.grid.setStyleSheet(GRID_QSS)
+        self.grid.setStyleSheet(GRID_QSS + TICK_QSS)
         for i in range(1, self.count + 1):
-            item = QListWidgetItem(placeholder(i), str(i))
-            item.setTextAlignment(Qt.AlignHCenter)
-            self.grid.addItem(item)
-        self.hint = QLabel("Click pages to pick them, or type the pages above.")
+            self.grid.addItem(QListWidgetItem(placeholder(i), f"Page {i}\n"))
+        self.grid.setCurrentRow(0)
+        row.addWidget(self.grid)
+        self.pick_btn = QPushButton()
+        self.pick_btn.setFocusPolicy(Qt.NoFocus)
+        self.pick_btn.clicked.connect(lambda *_: self._pick(self.preview.page))
+        self.preview.bar.insertWidget(3, self.pick_btn)
+        row.addWidget(self.preview, 1)
+        self.hint = QLabel("Click a page to see it. Tick the pages you want, or type them above.")
         self.hint.setObjectName("dim")
         self.body.addWidget(self.hint)
-        self.body.addWidget(self.grid, 1)
+        self.body.addLayout(row, 1)
 
     # ---- thumbnails
     def _load_thumbs(self, start: int):
@@ -164,7 +177,9 @@ class SplitWindow(ToolWindow):
             for k, img in enumerate(images):
                 item = self.grid.item(first + k)
                 if item is not None:
+                    self._marking = True
                     item.setIcon(QIcon(QPixmap.fromImage(img)))
+                    self._marking = False
             self._load_thumbs(first + BATCH)
 
         job.sig.done.connect(done)
@@ -181,23 +196,65 @@ class SplitWindow(ToolWindow):
             return []
 
     def _typed(self, _text: str):
-        if self._syncing:
-            return
-        wanted = set(self.selected_pages())
-        self._syncing = True
-        for i in range(self.count):
-            self.grid.item(i).setSelected(i + 1 in wanted)
-        self._syncing = False
+        if not self._syncing:
+            try:
+                self.grid.setCurrentRow(self._parsed()[-1][0] - 1)      # show the page just typed
+            except UserError:
+                pass
         self._update()
 
-    def _clicked(self):
-        if self._syncing:
-            return
-        chosen = [self.grid.row(it) + 1 for it in self.grid.selectedItems()]
+    def _look(self, row: int):
+        if row >= 0:
+            self.preview.show_page(row)
+            self._update_pick_button()
+
+    def _pick(self, row: int):
+        chosen = set(self.selected_pages()) ^ {row + 1}
         self._syncing = True
-        self.ranges.setText(pages.compact(pages.runs(chosen)))
+        self.ranges.setText(pages.compact(pages.runs(list(chosen))))
         self._syncing = False
-        self._update()
+
+    def _ticked(self, item: QListWidgetItem):
+        if self._marking:
+            return                # we changed the item ourselves
+        row = self.grid.row(item)
+        if (item.checkState() == Qt.Checked) != (row + 1 in self.selected_pages()):
+            self._pick(row)
+
+    def _destinations(self) -> dict[int, str]:
+        """Which new PDF each page ends up in, for the labels beside the pages."""
+        m = self.mode.checkedId()
+        if m == 0 and self.output.checkedId() == 1:
+            where: dict[int, str] = {}
+            for n, page in enumerate(self.selected_pages(), 1):
+                where[page] = f"{where[page]}, {n}" if page in where else f"→ page {n}"
+            return where
+        try:
+            parts = self._parsed() if m == 0 else pages.chunks(self.count, self.every.value() if m == 1 else 1)
+        except UserError:
+            return {}
+        where = {}
+        for n, part in enumerate(parts, 1):
+            for page in pages.pages_in([part]):
+                where[page] = f"{where[page]}, {n}" if page in where else f"→ PDF {n}"
+        return where
+
+    def _mark_pages(self):
+        """Match the ticks and labels to the current choice."""
+        picking = self.mode.checkedId() == 0
+        chosen, where = set(self.selected_pages()), self._destinations()
+        self._marking = True
+        for i in range(self.count):
+            item = self.grid.item(i)
+            item.setText(f"Page {i + 1}\n{where.get(i + 1, '')}")
+            item.setData(Qt.CheckStateRole, (Qt.Checked if i + 1 in chosen else Qt.Unchecked) if picking else None)
+        self._marking = False
+        self._update_pick_button()
+
+    def _update_pick_button(self):
+        self.pick_btn.setVisible(self.mode.checkedId() == 0)
+        picked = self.preview.page + 1 in self.selected_pages()
+        self.pick_btn.setText("✓ Picked" if picked else "Pick this page")
 
     # ---- summary
     def _plan(self) -> tuple[bool, str]:
@@ -227,8 +284,9 @@ class SplitWindow(ToolWindow):
         m = self.mode.checkedId()
         self.pick_box.setVisible(m == 0)
         self.every_box.setVisible(m == 1)
-        self.grid.setEnabled(m == 0)
-        self.hint.setVisible(m == 0)
+        self.hint.setText("Click a page to see it. Tick the pages you want, or type them above." if m == 0
+                          else "Click a page to see it. The label shows which new PDF it goes into.")
+        self._mark_pages()
         ok, text = self._plan()
         self.summary.setText(text)
         if self.primary_btn:
