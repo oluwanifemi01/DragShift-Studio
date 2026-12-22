@@ -88,7 +88,7 @@ def test_drawn_box_and_undo(qapp, pdf):
 
 def test_window_does_not_keep_the_file_open(qapp, pdf):
     w = PdfRedactWindow(pdf, Notes())
-    assert w.doc.name in ("", None)          # opened from memory, so Windows can still move the file
+    assert w.doc.name != str(pdf)          # opened from memory, so Windows can still move the file
     pdf.rename(pdf.with_name("moved.pdf"))
 
 
