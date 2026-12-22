@@ -77,7 +77,8 @@ class PdfRedactWindow(ToolWindow):
 
     def __init__(self, path, notify):
         super().__init__("Redact PDF", path, notify, size=(1020, 760))
-        self.doc = pdf_redact.open_upright(self.path)
+        with pdf_redact.open_upright(self.path) as doc:      # work on a copy in memory: Windows locks open files
+            self.doc = fitz.open("pdf", doc.tobytes())
         self.pages = [pdf_redact.page_text(p) for p in self.doc]
         self.page = 0
         self.destroyed.connect(lambda *_, d=self.doc: d.close())
@@ -134,7 +135,7 @@ class PdfRedactWindow(ToolWindow):
         self.hint.setWordWrap(True)
         self.hint.setFixedWidth(300)
         side.addWidget(self.hint)
-        self.find_btn.clicked.connect(self.find)
+        self.find_btn.clicked.connect(self.search)
         self.list.itemChanged.connect(lambda *_: self._update())
         self.list.currentItemChanged.connect(lambda item, _old: self._jump(item))
         return side
@@ -174,7 +175,7 @@ class PdfRedactWindow(ToolWindow):
             self.show_page(fresh[0].page)
         return len(fresh)
 
-    def find(self):
+    def search(self):
         text = self.query.text().strip()
         if not text:
             return
@@ -233,7 +234,7 @@ class PdfRedactWindow(ToolWindow):
 
     def _enter(self):
         if self.query.hasFocus():      # Enter searches; it must never save by surprise
-            self.find()
+            self.search()
         else:
             super()._enter()
 

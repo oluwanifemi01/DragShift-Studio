@@ -49,8 +49,8 @@ def test_search_untick_and_save(qapp, pdf):
     w = PdfRedactWindow(pdf, notes)
     assert not w.primary_btn.isEnabled()
     w.query.setText("ada obi")
-    w.find()
-    w.find()                                            # searching twice adds nothing twice
+    w.search()
+    w.search()                                            # searching twice adds nothing twice
     assert rows(w) == ["Ada Obi", "Ada Obi"]
     w.list.item(1).setCheckState(Qt.Unchecked)
     assert w.primary_btn.text() == "Remove 1 and save"
@@ -84,6 +84,12 @@ def test_drawn_box_and_undo(qapp, pdf):
     drag(w.view, a, b)
     w.save()
     assert pdf_redact.read_pages(notes.calls[0][1][0])[0].text.startswith("Ada Obi")
+
+
+def test_window_does_not_keep_the_file_open(qapp, pdf):
+    w = PdfRedactWindow(pdf, Notes())
+    assert w.doc.name in ("", None)          # opened from memory, so Windows can still move the file
+    pdf.rename(pdf.with_name("moved.pdf"))
 
 
 def test_scan_says_search_wont_work(qapp, tmp_path):
