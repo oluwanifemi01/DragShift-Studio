@@ -1,0 +1,42 @@
+[   0.03] macOS 26.7.3 screen (1024, 768)
+[  16.76] icon positions (screen): {'D-Photo.jpg': (140, 148), 'D-Report.pdf': (140, 263), 'D-Appendix.pdf': (140, 378), 'D-Letter.docx': (140, 493), 'D-Graphic.png': (140, 608), 'D-ClipA.mp4': (290, 148), 'D-ClipB.mp4': (290, 263), 'D-Song.mp3': (290, 378)}
+[  17.13] measured blob offset (not applied): -1 -30
+[  30.21] PASS JPG → PNG                       11.0s  D-Photo.png · 2400×1600
+[  32.72] icon positions (screen): {'D-Photo.jpg': (140, 148), 'D-Report.pdf': (140, 263), 'D-Appendix.pdf': (140, 378), 'D-Letter.docx': (140, 493), 'D-Graphic.png': (140, 608), 'D-ClipA.mp4': (290, 148), 'D-ClipB.mp4': (290, 263), 'D-Song.mp3': (290, 378)}
+[  42.99] PASS JPG → WEBP                       9.8s  D-Photo.webp · 2400×1600
+[  45.32] icon positions (screen): {'D-Photo.jpg': (140, 148), 'D-Report.pdf': (140, 263), 'D-Appendix.pdf': (140, 378), 'D-Letter.docx': (140, 493), 'D-Graphic.png': (140, 608), 'D-ClipA.mp4': (290, 148), 'D-ClipB.mp4': (290, 263), 'D-Song.mp3': (290, 378)}
+[  56.66] PASS JPG → HEIC                      10.8s  D-Photo.heic · 2400×1600
+[  58.91] icon positions (screen): {'D-Photo.jpg': (140, 148), 'D-Report.pdf': (140, 263), 'D-Appendix.pdf': (140, 378), 'D-Letter.docx': (140, 493), 'D-Graphic.png': (140, 608), 'D-ClipA.mp4': (290, 148), 'D-ClipB.mp4': (290, 263), 'D-Song.mp3': (290, 378)}
+[  68.79] PASS JPG → PDF                        9.3s  D-Photo.pdf · 1 page(s)
+[  71.10] icon positions (screen): {'D-Photo.jpg': (140, 148), 'D-Report.pdf': (140, 263), 'D-Appendix.pdf': (140, 378), 'D-Letter.docx': (140, 493), 'D-Graphic.png': (140, 608), 'D-ClipA.mp4': (290, 148), 'D-ClipB.mp4': (290, 263), 'D-Song.mp3': (290, 378)}
+[  80.84] PASS PNG → JPG                        9.2s  D-Graphic.jpg · 800×533
+[  83.53] icon positions (screen): {'D-Photo.jpg': (140, 148), 'D-Report.pdf': (140, 263), 'D-Appendix.pdf': (140, 378), 'D-Letter.docx': (140, 493), 'D-Graphic.png': (140, 608), 'D-ClipA.mp4': (290, 148), 'D-ClipB.mp4': (290, 263), 'D-Song.mp3': (290, 378)}
+[  93.68] PASS PDF → JPG (3 pages)              9.6s  3 × .jpg
+[  96.94] icon positions (screen): {'D-Photo.jpg': (140, 148), 'D-Report.pdf': (140, 263), 'D-Appendix.pdf': (140, 378), 'D-Letter.docx': (140, 493), 'D-Graphic.png': (140, 608), 'D-ClipA.mp4': (290, 148), 'D-ClipB.mp4': (290, 263), 'D-Song.mp3': (290, 378)}
+[ 106.48] PASS PDF → TXT                        9.0s  D-Report.txt
+[ 109.56] icon positions (screen): {'D-Photo.jpg': (140, 148), 'D-Report.pdf': (140, 263), 'D-Appendix.pdf': (140, 378), 'D-Letter.docx': (140, 493), 'D-Graphic.png': (140, 608), 'D-ClipA.mp4': (290, 148), 'D-ClipB.mp4': (290, 263), 'D-Song.mp3': (290, 378)}
+[ 119.88] PASS DOCX → PDF                       9.8s  D-Letter.pdf · 1 page(s)
+[ 122.62] icon positions (screen): {'D-Photo.jpg': (140, 148), 'D-Report.pdf': (140, 263), 'D-Appendix.pdf': (140, 378), 'D-Letter.docx': (140, 493), 'D-Graphic.png': (140, 608), 'D-ClipA.mp4': (290, 148), 'D-ClipB.mp4': (290, 263), 'D-Song.mp3': (290, 378)}
+[ 135.31] PASS PDF Split 1, 2-3 (window)       12.1s  2 PDFs
+[ 137.83] icon positions (screen): {'D-Photo.jpg': (140, 148), 'D-Report.pdf': (140, 263), 'D-Appendix.pdf': (140, 378), 'D-Letter.docx': (140, 493), 'D-Graphic.png': (140, 608), 'D-ClipA.mp4': (290, 148), 'D-ClipB.mp4': (290, 263), 'D-Song.mp3': (290, 378)}
+[ 148.62] PASS PDF Rotate                      10.2s  all pages at 90°
+[ 150.88] icon positions (screen): {'D-Photo.jpg': (140, 148), 'D-Report.pdf': (140, 263), 'D-Appendix.pdf': (140, 378), 'D-Letter.docx': (140, 493), 'D-Graphic.png': (140, 608), 'D-ClipA.mp4': (290, 148), 'D-ClipB.mp4': (290, 263), 'D-Song.mp3': (290, 378)}
+[ 161.26] PASS PDF Compress                     9.8s  227 KB → 108 KB
+[ 163.96] icon positions (screen): {'D-Photo.jpg': (140, 148), 'D-Report.pdf': (140, 263), 'D-Appendix.pdf': (140, 378), 'D-Letter.docx': (140, 493), 'D-Graphic.png': (140, 608), 'D-ClipA.mp4': (290, 148), 'D-ClipB.mp4': (290, 263), 'D-Song.mp3': (290, 378)}
+[ 177.89] PASS Merge 2 PDFs                    13.4s  5 pages
+[ 180.84] icon positions (screen): {'D-Photo.jpg': (140, 148), 'D-Report.pdf': (140, 263), 'D-Appendix.pdf': (140, 378), 'D-Letter.docx': (140, 493), 'D-Graphic.png': (140, 608), 'D-ClipA.mp4': (290, 148), 'D-ClipB.mp4': (290, 263), 'D-Song.mp3': (290, 378)}
+[ 193.83] PASS Compress (window, Enter)        12.4s  354 KB → 112 KB
+[ 196.14] icon positions (screen): {'D-Photo.jpg': (140, 148), 'D-Report.pdf': (140, 263), 'D-Appendix.pdf': (140, 378), 'D-Letter.docx': (140, 493), 'D-Graphic.png': (140, 608), 'D-ClipA.mp4': (290, 148), 'D-ClipB.mp4': (290, 263), 'D-Song.mp3': (290, 378)}
+[ 209.58] PASS Resize 50% (window, Enter)      12.9s  2400×1600 → 1200×800
+[ 211.75] icon positions (screen): {'D-Photo.jpg': (140, 148), 'D-Report.pdf': (140, 263), 'D-Appendix.pdf': (140, 378), 'D-Letter.docx': (140, 493), 'D-Graphic.png': (140, 608), 'D-ClipA.mp4': (290, 148), 'D-ClipB.mp4': (290, 263), 'D-Song.mp3': (290, 378)}
+[ 225.16] PASS Add BG (window, Enter)          12.8s  800×533 → 992×725
+[ 227.50] icon positions (screen): {'D-Photo.jpg': (140, 148), 'D-Report.pdf': (140, 263), 'D-Appendix.pdf': (140, 378), 'D-Letter.docx': (140, 493), 'D-Graphic.png': (140, 608), 'D-ClipA.mp4': (290, 148), 'D-ClipB.mp4': (290, 263), 'D-Song.mp3': (290, 378)}
+[ 239.87] PASS Metadata: remove all (Enter)    11.8s  0 metadata fields left
+[ 242.15] icon positions (screen): {'D-Photo.jpg': (140, 148), 'D-Report.pdf': (140, 263), 'D-Appendix.pdf': (140, 378), 'D-Letter.docx': (140, 493), 'D-Graphic.png': (140, 608), 'D-ClipA.mp4': (290, 148), 'D-ClipB.mp4': (290, 263), 'D-Song.mp3': (290, 378)}
+[ 252.36] PASS MP4 → MOV                        9.6s  D-ClipA.mov · 2.0s
+[ 254.35] icon positions (screen): {'D-Photo.jpg': (140, 148), 'D-Report.pdf': (140, 263), 'D-Appendix.pdf': (140, 378), 'D-Letter.docx': (140, 493), 'D-Graphic.png': (140, 608), 'D-ClipA.mp4': (290, 148), 'D-ClipB.mp4': (290, 263), 'D-Song.mp3': (290, 378)}
+[ 263.66] PASS MP3 → WAV                        8.8s  D-Song.wav · 3.0s
+[ 265.58] icon positions (screen): {'D-Photo.jpg': (140, 148), 'D-Report.pdf': (140, 263), 'D-Appendix.pdf': (140, 378), 'D-Letter.docx': (140, 493), 'D-Graphic.png': (140, 608), 'D-ClipA.mp4': (290, 148), 'D-ClipB.mp4': (290, 263), 'D-Song.mp3': (290, 378)}
+[ 282.86] PASS Join 2 videos (window, Enter)   16.7s  D-ClipA Joined.mp4 · 4.0s
+[ 284.68] icon positions (screen): {'D-Photo.jpg': (140, 148), 'D-Report.pdf': (140, 263), 'D-Appendix.pdf': (140, 378), 'D-Letter.docx': (140, 493), 'D-Graphic.png': (140, 608), 'D-ClipA.mp4': (290, 148), 'D-ClipB.mp4': (290, 263), 'D-Song.mp3': (290, 378)}
+[ 285.51] DONE 20/20
