@@ -302,6 +302,11 @@ class Placed:
     y: float
 
 
+def _line_after(unit: Unit) -> int:
+    """The line that text typed right after this letter lands on: past a line break, that's the next one."""
+    return unit.line + (unit.glyph is None)
+
+
 def _match_items(units: list[Unit], new: str) -> tuple[list[Item], set[int]]:
     """Pair the new text with the old letters. Returns the new sequence and the lines that changed."""
     old = "".join(u.text for u in units)
@@ -346,7 +351,7 @@ def _match_items(units: list[Unit], new: str) -> tuple[list[Item], set[int]]:
         if it.old is None:
             near = next((items[j].old for j in range(pos, -1, -1) if items[j].old is not None),
                         next((x.old for x in items if x.old is not None), 0))
-            changed.add(units[near].line)
+            changed.add(_line_after(units[near]))
     return items, changed
 
 
@@ -446,8 +451,10 @@ def _in_place(para: Paragraph, units: list[Unit], items: list[Item], changed: se
     line = 0
     for it in items:
         if it.old is not None:
-            line = units[it.old].line
-        by_line.setdefault(line, []).append(it)
+            by_line.setdefault(units[it.old].line, []).append(it)
+            line = _line_after(units[it.old])
+        else:
+            by_line.setdefault(line, []).append(it)
     out: list[Placed] = []
     for i in sorted(changed):
         ln = para.lines[i]
@@ -698,7 +705,7 @@ class PdfText:
         pos = next(k for k, x in enumerate(items) if x is it)
         near = next((items[j].old for j in range(pos, -1, -1) if items[j].old is not None),
                     next((x.old for x in items if x.old is not None), 0))
-        return units[near].line
+        return _line_after(units[near])
 
     def _from_line(self, units, items, start):
         out = []
