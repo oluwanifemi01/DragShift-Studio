@@ -72,6 +72,7 @@ CONFIG = {
     "output": "next",        # "next" = beside the original, "folder" = a "DragShift" subfolder
     "jpg_quality": 90,
     "pdf_dpi": 200,
+    "video_hw": False,       # encode video on the graphics chip: faster, bigger files
 }
 
 

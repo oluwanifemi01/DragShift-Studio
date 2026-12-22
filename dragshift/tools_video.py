@@ -9,7 +9,7 @@ from typing import Callable
 
 from PySide6.QtCore import QObject, QPointF, QRectF, QRunnable, Qt, QThreadPool, Signal
 from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPen
-from PySide6.QtWidgets import (QCheckBox, QHBoxLayout, QLabel, QSpinBox, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QCheckBox, QHBoxLayout, QLabel, QPushButton, QSpinBox, QVBoxLayout, QWidget)
 
 from . import video
 from .tools import ToolWindow, section, toggle_row
@@ -115,6 +115,9 @@ class Timeline(QWidget):
         self.pos = start
         self.thumbs: dict[int, QImage] = {}
         self.backdrop: QImage | None = None     # one image across the strip (audio waveform)
+        self.cuts: list[list[float]] = []       # sections to cut out, as [from, to]
+        self.picked: int | None = None          # which cut-out is selected
+        self._cut_edge = 0
         self._drag: str | None = None
         self._active = "pos" if mode == "point" else "start"
         self.setMinimumHeight(self.STRIP_H + 30)
@@ -146,7 +149,13 @@ class Timeline(QWidget):
         x = e.position().x()
         if self.mode == "range":
             ds, de = abs(x - self.x_of(self.start)), abs(x - self.x_of(self.end))
-            if min(ds, de) <= self.HANDLE + 4:
+            edges = [(abs(x - self.x_of(c[k])), i, k) for i, c in enumerate(self.cuts) for k in (0, 1)]
+            near = min(edges, default=(1e9, 0, 0))
+            t = self.t_of(x)
+            self.picked = next((i for i, c in enumerate(self.cuts) if c[0] <= t <= c[1]), None)
+            if near[0] <= self.HANDLE and near[0] <= min(ds, de):
+                self._drag, self.picked, self._cut_edge = "cut", near[1], near[2]
+            elif min(ds, de) <= self.HANDLE + 4:
                 self._drag = "start" if ds <= de else "end"
             else:
                 self._drag = "pos"
@@ -169,8 +178,40 @@ class Timeline(QWidget):
             self._drag = self._active
             self._move_to(cur + (step if e.key() == Qt.Key_Right else -step))
             self._drag = None
+        elif e.key() in (Qt.Key_Delete, Qt.Key_Backspace) and self.picked is not None:
+            self.drop_cut()
         else:
             super().keyPressEvent(e)
+
+    # cut-outs
+    def add_cut(self, length: float) -> None:
+        """Mark `length` seconds from the playhead to be cut out."""
+        a = min(max(self.pos, self.start), self.end - 0.1)
+        self.cuts.append([a, min(a + length, self.end)])
+        self.picked = len(self.cuts) - 1
+        self.range_changed.emit(self.start, self.end)
+        self.update()
+
+    def drop_cut(self) -> None:
+        """Keep the selected section after all."""
+        if self.picked is not None and self.picked < len(self.cuts):
+            del self.cuts[self.picked]
+            self.picked = None
+            self.range_changed.emit(self.start, self.end)
+            self.update()
+
+    def kept(self) -> list[tuple[float, float]]:
+        """What's left between the handles once the cut-outs are gone."""
+        out, at = [], self.start
+        for a, b in sorted((max(a, self.start), min(b, self.end)) for a, b in self.cuts):
+            if b <= a:
+                continue
+            if a > at:
+                out.append((at, a))
+            at = max(at, b)
+        if self.end > at:
+            out.append((at, self.end))
+        return out
 
     def _move_to(self, t: float):
         t = min(max(t, 0.0), self.duration)
@@ -182,6 +223,11 @@ class Timeline(QWidget):
         elif self._drag == "end":
             self.end = max(t, self.start + gap)
             self.pos = self.end
+            self.range_changed.emit(self.start, self.end)
+        elif self._drag == "cut" and self.picked is not None:
+            c = self.cuts[self.picked]
+            c[self._cut_edge] = min(t, c[1] - gap) if self._cut_edge == 0 else max(t, c[0] + gap)
+            self.pos = c[self._cut_edge]
             self.range_changed.emit(self.start, self.end)
         else:
             self.pos = t
@@ -214,6 +260,14 @@ class Timeline(QWidget):
             shade = QColor(0, 0, 0, 150)
             p.fillRect(QRectF(s.left(), s.top(), self.x_of(self.start) - s.left(), s.height()), shade)
             p.fillRect(QRectF(self.x_of(self.end), s.top(), s.right() - self.x_of(self.end), s.height()), shade)
+        for i, (a, b) in enumerate(self.cuts):
+            r = QRectF(self.x_of(a), s.top(), self.x_of(b) - self.x_of(a), s.height())
+            p.fillRect(r, QColor(200, 30, 50, 190 if i == self.picked else 140))
+            p.setPen(QPen(QColor(255, 255, 255, 230), 2))
+            for x in (r.left(), r.right()):
+                p.drawLine(QPointF(x, s.top()), QPointF(x, s.bottom()))
+            if r.width() > 18:
+                p.drawText(r, Qt.AlignCenter, "✂")
         p.restore()
 
         white = QColor(255, 255, 255)
@@ -315,27 +369,52 @@ class TrimWindow(TimelineWindow):
         self.length = QLabel()
         self.length.setObjectName("big")
         self.body.addWidget(self.length)
+        row = QHBoxLayout()
+        self.cut_btn = QPushButton("✂ Cut out a section")
+        self.cut_btn.setToolTip("Marks a part in the middle to remove, starting at the yellow line. Drag its edges to fit.")
+        self.keep_btn = QPushButton("Keep it after all")
+        self.keep_btn.setToolTip("Unmarks the selected red section (or press Delete)")
+        row.addWidget(self.cut_btn)
+        row.addWidget(self.keep_btn)
+        row.addStretch(1)
+        self.body.addLayout(row)
+        self.cut_btn.clicked.connect(lambda: self.timeline.add_cut(max(0.5, min(5.0, self.info.duration / 12))))
+        self.keep_btn.clicked.connect(self.timeline.drop_cut)
         self.precise = QCheckBox("Exact frame (slower: re-encodes the video)")
         self.precise.setToolTip("Without this, the cut starts on the nearest keyframe and saving is instant.")
         self.body.addWidget(self.precise)
         self.body.addLayout(self.footer("Save trimmed", self.save, on_reset=self.reset))
         self.timeline.range_changed.connect(self._update)
+        self.timeline.scrubbed.connect(lambda _t: self.keep_btn.setEnabled(self.timeline.picked is not None))
         self._update(self.timeline.start, self.timeline.end)
 
     def _update(self, a: float, b: float):
-        self.length.setText(f"{video.fmt_time(a, True)} – {video.fmt_time(b, True)}   ·   "
-                            f"{b - a:.1f} s of {video.fmt_time(self.info.duration)}")
+        kept, cuts = self.timeline.kept(), len(self.timeline.cuts)
+        left = sum(y - x for x, y in kept)
+        text = f"{video.fmt_time(a, True)} – {video.fmt_time(b, True)}   ·   {left:.1f} s of {video.fmt_time(self.info.duration)}"
+        self.length.setText(text + (f"   ·   {cuts} cut out" if cuts else ""))
+        self.precise.setEnabled(not cuts)      # joining the pieces always means re-encoding
+        if cuts:
+            self.precise.setChecked(True)
+        self.keep_btn.setEnabled(self.timeline.picked is not None)
+        if self.primary_btn:
+            self.primary_btn.setEnabled(left >= 0.1)
 
     def reset(self):
         tl = self.timeline
-        tl.start, tl.end, tl.pos = 0.0, tl.duration, 0.0
+        tl.start, tl.end, tl.pos, tl.cuts, tl.picked = 0.0, tl.duration, 0.0, [], None
         tl.update()
         self._update(tl.start, tl.end)
         self.loader.request(0.0)
 
     def save(self):
         a, b, exact, src = self.timeline.start, self.timeline.end, self.precise.isChecked(), self.path
-        self.run_video(lambda ctl: video.trim(src, ctl, a, b, precise=exact), "Trimming…")
+        if self.timeline.cuts:
+            keep, n = self.timeline.kept(), len(self.timeline.cuts)
+            self.run_video(lambda ctl: video.keep_sections(src, ctl, keep), "Cutting…",
+                           extra=f"{n} section{'s' if n != 1 else ''} cut out")
+        else:
+            self.run_video(lambda ctl: video.trim(src, ctl, a, b, precise=exact), "Trimming…")
 
 
 # ---------------------------------------------------------------- GIF

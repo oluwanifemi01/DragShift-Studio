@@ -656,6 +656,9 @@ def selftest_video(d: Path) -> None:
         w.close()
     video_edit.edit(clip, video.Control(), video_edit.EditSpec(rotate=90, crop="1:1", speed=2, fade_in=0.2))
     video_edit.join([clip, clip], video.Control())
+    video.keep_sections(clip, video.Control(), [(0, 0.3), (0.6, 1)])
+    if video_edit.find_borders(clip) is not None:
+        raise RuntimeError("found black borders that aren't there")
     QThreadPool.globalInstance().waitForDone(10000)   # preview frames still loading
     sound = video.extract_audio(clip, "MP3", video.Control())[0]
     for t in audio.targets_for(".mp3"):

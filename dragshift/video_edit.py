@@ -4,12 +4,15 @@ Built on the ffmpeg plumbing in video.py, so jobs report progress, can be cancel
 ever write a new file next to the source."""
 from __future__ import annotations
 
+import re
+import subprocess
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
 from .util import UserError, sibling
-from .video import (EVEN, MP4_FLAGS, Control, Info, h264, mp4_ext, probe, run, writing)
+from .video import (EVEN, MP4_FLAGS, Control, Info, _popen_kw, ffmpeg_exe, h264, h264_codec, mp4_ext, probe, run,
+                    writing)
 
 RATIOS = {"16:9": (16, 9), "9:16": (9, 16), "1:1": (1, 1), "4:5": (4, 5)}
 SPEEDS = (0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 3.0, 4.0)
@@ -100,14 +103,41 @@ def _join_encode(plan: JoinPlan, out: Path, ctl: Control) -> Path:
     parts.append("".join(f"[v{i}][a{i}]" for i in range(n)) + f"concat=n={n}:v=1:a=1[v][a]")
     with writing(out) as tmp:
         run([*inputs, "-filter_complex", ";".join(parts), "-map", "[v]", "-map", "[a]",
-             "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-pix_fmt", "yuv420p",
+             *h264_codec(20),
              "-c:a", "aac", "-b:a", "160k", *MP4_FLAGS, str(tmp)], ctl, plan.duration)
     return out
+
+
+# ---------------------------------------------------------------- black borders
+Box = tuple[int, int, int, int]            # width, height, x, y
+BORDER_SAMPLES = 16
+_CROP = re.compile(r"crop=(-?\d+):(-?\d+):(-?\d+):(-?\d+)")
+
+
+def find_borders(src: str | Path, info: Info | None = None) -> Box | None:
+    """The picture inside black bars, or None if there aren't any. Looks at moments spread over the
+    whole video and keeps everything that is ever lit, so a dark scene can't cause a bad crop."""
+    info = info or probe(src)
+    x0, y0, x1, y1 = info.width, info.height, 0, 0
+    for i in range(BORDER_SAMPLES):
+        t = info.duration * (i + 0.5) / BORDER_SAMPLES
+        r = subprocess.run([ffmpeg_exe(), "-hide_banner", "-nostdin", "-ss", f"{t:.3f}", "-i", str(src), "-frames:v", "2",
+                            "-vf", "cropdetect=limit=24:round=2:skip=0:reset=1", "-an", "-f", "null", "-"],
+                           capture_output=True, text=True, errors="replace", **_popen_kw())
+        for w, h, x, y in (map(int, m) for m in _CROP.findall(r.stderr)):
+            if w > 0 and h > 0:             # a fully black frame reports nonsense sizes
+                x0, y0, x1, y1 = min(x0, x), min(y0, y), max(x1, x + w), max(y1, y + h)
+    x0, y0 = x0 + x0 % 2, y0 + y0 % 2
+    w, h = (x1 - x0) // 2 * 2, (y1 - y0) // 2 * 2
+    if w < 16 or h < 16 or (w >= info.width - 4 and h >= info.height - 4):
+        return None
+    return w, h, x0, y0
 
 
 # ---------------------------------------------------------------- edit
 @dataclass(frozen=True)
 class EditSpec:
+    borders: Box | None = None # cut the picture down to this first (see find_borders)
     rotate: int = 0            # clockwise: 0, 90, 180, 270
     flip_h: bool = False
     flip_v: bool = False
@@ -140,7 +170,8 @@ def _validate(spec: EditSpec) -> None:
 
 
 def rotated_size(info: Info, spec: EditSpec) -> tuple[int, int]:
-    return (info.height, info.width) if spec.rotate in (90, 270) else (info.width, info.height)
+    w, h = spec.borders[:2] if spec.borders else (info.width, info.height)
+    return (h, w) if spec.rotate in (90, 270) else (w, h)
 
 
 def crop_box(width: int, height: int, ratio: str | None) -> tuple[int, int]:
@@ -176,7 +207,8 @@ def atempo(speed: float) -> str:
 
 def _picture_filters(spec: EditSpec, info: Info) -> list[str]:
     """Rotate, flip, crop and colour: everything that changes how a frame looks."""
-    vf = {90: ["transpose=1"], 180: ["hflip", "vflip"], 270: ["transpose=2"]}.get(spec.rotate, [])
+    vf = ["crop={}:{}:{}:{}".format(*spec.borders)] if spec.borders else []
+    vf += {90: ["transpose=1"], 180: ["hflip", "vflip"], 270: ["transpose=2"]}.get(spec.rotate, [])
     if spec.flip_h:
         vf.append("hflip")
     if spec.flip_v:
@@ -198,7 +230,7 @@ def preview_filter(spec: EditSpec, info: Info | None = None) -> str:
 
 def describe(spec: EditSpec) -> str:
     """Short text for the notification: 'rotated 90° · 9:16 · 2× speed · …'."""
-    bits = []
+    bits = ["borders removed"] if spec.borders else []
     if spec.rotate:
         bits.append(f"rotated {spec.rotate}°")
     if spec.flip_h or spec.flip_v:

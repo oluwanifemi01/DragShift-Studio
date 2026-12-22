@@ -187,7 +187,7 @@ def summarize_video(kind: str, name: str, srcs: list[Path], outs: list[Path], be
         return Result(title, bits(sizes, res, extra), outs, srcs, good=verdict)
     if name == "Trim":
         span = f"{fmt_time(i0.duration)} → {length}" if i0 and length else length
-        return Result("Trimmed", bits(span, human_size(after), o0.name), outs, srcs)
+        return Result("Trimmed", bits(span, extra, human_size(after), o0.name), outs, srcs)
     if name == "Resize":
         change = f"{i0.size_text} → {out_dims}" if i0 and not many else out_dims
         return Result(f"Resized {len(srcs)} videos" if many else "Resized",

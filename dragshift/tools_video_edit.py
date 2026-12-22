@@ -145,6 +145,11 @@ class VideoEditWindow(TimelineWindow):
 
         g.addWidget(QLabel("Crop"), 1, 0)
         r, self.crop = toggle_row(self.CROPS, 0)
+        self.trim_black = QPushButton("Remove black borders")
+        self.trim_black.setCheckable(True)
+        self.borders: video_edit.Box | None = None
+        r.insertSpacing(r.count() - 1, 10)
+        r.insertWidget(r.count() - 1, self.trim_black)
         g.addLayout(r, 1, 1, 1, 2)
         g.addWidget(QLabel("Speed"), 2, 0)
         r, self.speed = toggle_row([f"{s:g}×" for s in self.SPEEDS], self.SPEEDS.index(1.0))
@@ -175,6 +180,7 @@ class VideoEditWindow(TimelineWindow):
         self.body.addWidget(self.summary)
         self.body.addLayout(self.footer("Save", self.save, on_reset=self.reset))
 
+        self.trim_black.clicked.connect(self._borders)
         self.left.clicked.connect(lambda: self._rotate(-90))
         self.right.clicked.connect(lambda: self._rotate(90))
         for b in (self.flip_h, self.flip_v, self.mute):
@@ -189,9 +195,29 @@ class VideoEditWindow(TimelineWindow):
         self.rotation = (self.rotation + by) % 360
         self._changed()
 
+    def _borders(self, on: bool):
+        self.borders = None
+        if not on:
+            self._changed()
+            return
+        self.trim_black.setEnabled(False)
+        self.trim_black.setText("Looking…")
+        src, info = self.path, self.info
+        call_async(0, lambda: video_edit.find_borders(src, info) or "none", self._borders_found)
+
+    def _borders_found(self, _tag, found):
+        try:
+            self.trim_black.setEnabled(True)
+            self.borders = found if isinstance(found, tuple) else None
+            self.trim_black.setChecked(self.borders is not None)
+            self.trim_black.setText("Remove black borders" if self.borders else "No black borders found")
+            self._changed()
+        except RuntimeError:         # window closed while looking
+            pass
+
     def spec(self) -> EditSpec:
         crop = self.CROPS[self.crop.checkedId()]
-        return EditSpec(rotate=self.rotation, flip_h=self.flip_h.isChecked(), flip_v=self.flip_v.isChecked(),
+        return EditSpec(borders=self.borders, rotate=self.rotation, flip_h=self.flip_h.isChecked(), flip_v=self.flip_v.isChecked(),
                         crop=None if crop == "Original" else crop,
                         speed=self.SPEEDS[self.speed.checkedId()],
                         brightness=self.bright.value() / 100, contrast=self.contrast.value() / 100,
@@ -216,7 +242,8 @@ class VideoEditWindow(TimelineWindow):
             self.loader.request(self.timeline.pos)
 
     def reset(self):
-        self.rotation = 0
+        self.rotation, self.borders = 0, None
+        self.trim_black.setChecked(False)
         for b in (self.flip_h, self.flip_v, self.mute):
             b.setChecked(False)
         for grp, i in ((self.crop, 0), (self.speed, self.SPEEDS.index(1.0)), (self.fade_in, 0), (self.fade_out, 0)):
