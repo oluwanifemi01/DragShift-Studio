@@ -20,7 +20,9 @@ from .settings import Settings, SettingsWindow, WelcomeWindow, TRIGGERS
 from .toasts import ToastStack
 from . import audio, tools_audio
 from . import tools_video_edit, video_edit
+from . import pdf_redact
 from .tools_pdf import SplitWindow
+from .tools_pdf_redact import PdfRedactWindow, UnlockWindow
 from .trigger import DragShiftWatcher
 from .util import UserError, category, file_size, human_size, keep, release
 
@@ -35,14 +37,14 @@ IPC_NAME = ipc_name()
 GLYPHS = {"Compress": "⇲", "Metadata": "ⓘ", "Redact": "▮", "Crop": "⌗", "Edit": "☼",
           "Annotate": "✎", "Add BG": "▣", "Resize": "⤢", "Split": "✂", "Rotate": "⟳",
           "Merge": "⧉", "Protect": "⚿", "Extract": "⧈", "Trim": "✂", "GIF": "∞", "Mute": "⊘",
-          "Frame": "◫", "Volume": "♫", "Join": "⊕"}
+          "Frame": "◫", "Volume": "♫", "Join": "⊕", "Unlock": "⚷"}
 
 HINTS = {
     "Compress": "Shrink file size", "Metadata": "View · remove GPS", "Redact": "Hide private info",
     "Crop": "Trim to a ratio", "Edit": "Light · colour · rotate", "Annotate": "Arrows · text · steps",
     "Add BG": "Gradient backdrop", "Resize": "Change dimensions", "Split": "Pick pages · ranges",
     "Rotate": "Turn pages 90°", "Merge": "Join into one PDF", "Protect": "Add a password",
-    "Extract": "Save embedded images",
+    "Extract": "Save embedded images", "Unlock": "Remove the password",
 }
 FORMAT_HINTS = {"JPG": "Small, universal", "PNG": "Lossless · transparency", "WEBP": "Smallest for web",
                 "HEIC": "iPhone format", "TIFF": "Print · archival", "AVIF": "Next-gen, tiny",
@@ -64,7 +66,8 @@ AUDIO_HINTS = {"Compress": "Shrink · fit a size limit", "Trim": "Cut start and 
                "Volume": "Even out · louder · quieter"}
 AUDIO_FORMAT_HINTS = {"MP3": "Plays everywhere", "M4A": "Apple · smaller", "WAV": "Uncompressed",
                       "FLAC": "Lossless, smaller than WAV", "OGG": "Open format"}
-PDF_TOOLS = ["Compress", "Split", "Rotate", "Protect", "Extract", "Metadata"]
+PDF_TOOLS = ["Redact", "Compress", "Split", "Rotate", "Protect", "Extract", "Metadata"]
+PDF_TOOLS_MANY = ["Merge", "Compress", "Split", "Rotate", "Extract"]     # the others open one file at a time
 
 
 # ---------------------------------------------------------------- background jobs
@@ -263,6 +266,8 @@ class DragShiftApp(QObject):
         cat = category(paths[0])
         if cat is None:
             return {"Unsupported": []}
+        if cat == "pdf" and len(paths) == 1 and pdf_redact.is_locked(paths[0]):
+            return {"Tools": [Item("Unlock", GLYPHS["Unlock"], key="tool:Unlock", hint=HINTS["Unlock"])]}
         ext = Path(paths[0]).suffix
         same = [p for p in paths if category(p) == cat]
         convert_items = []
@@ -283,7 +288,7 @@ class DragShiftApp(QObject):
         elif cat == "image":
             rings["Tools"] = [Item(n, GLYPHS[n], key=f"tool:{n}", hint=HINTS[n]) for n in IMAGE_TOOLS]
         elif cat == "pdf":
-            names = PDF_TOOLS[:3] + (["Merge"] if len(same) > 1 else []) + PDF_TOOLS[3:]
+            names = PDF_TOOLS_MANY if len(same) > 1 else PDF_TOOLS
             rings["Tools"] = [Item(n, GLYPHS[n], key=f"tool:{n}", hint=HINTS[n]) for n in names]
         return rings
 
@@ -312,13 +317,16 @@ class DragShiftApp(QObject):
                 self.submit("tool:Merge", paths, lambda: [imaging.merge_pdfs(paths)], "Merging…")
             elif name == "Metadata":
                 self.open_window(tools.MetadataWindow(paths[0], self.notify, is_pdf=True))
-            elif name == "Protect":
-                self.open_window(tools.ProtectWindow(paths[0], self.notify))
-            elif name == "Split" and len(paths) == 1:
+            elif name in ("Protect", "Redact", "Unlock") or (name == "Split" and len(paths) == 1):
+                window = {"Protect": tools.ProtectWindow, "Redact": PdfRedactWindow, "Unlock": UnlockWindow,
+                          "Split": SplitWindow}[name]
                 try:
-                    self.open_window(SplitWindow(paths[0], self.notify))
+                    self.open_window(window(paths[0], self.notify))
                 except UserError as e:
-                    self.toasts.error("Couldn't open Split", str(e))
+                    self.toasts.error(f"Couldn't open {name}", str(e))
+                except Exception as e:  # noqa: BLE001
+                    traceback.print_exc()
+                    self.toasts.error(f"Couldn't open {name}", friendly_error(e))
             else:
                 fns = {"Compress": lambda p: [imaging.compress_pdf(p)], "Split": imaging.split_pdf,
                        "Rotate": lambda p: [imaging.rotate_pdf(p)], "Extract": imaging.extract_pdf_images}
@@ -605,6 +613,20 @@ def check_text_renders():
             raise RuntimeError(f"text does not render with font {ui_family(display)!r}")
 
 
+def selftest_pdf(d: Path) -> None:
+    """Redact a word, check it is gone, then lock and unlock the result."""
+    doc = convert.fitz.open()
+    doc.new_page().insert_text((72, 72), "Pay Jane Roe 50 dollars")
+    doc.save(d / "r.pdf")
+    pages = pdf_redact.read_pages(d / "r.pdf")
+    out = pdf_redact.redact(d / "r.pdf", pdf_redact.find_text(pages, "jane roe"), [])[0]
+    if pdf_redact.read_pages(out)[0].text.split() != ["Pay", "50", "dollars"]:
+        raise RuntimeError("redaction removed the wrong text")
+    locked = imaging.protect_pdf(out, "selftest")
+    if not pdf_redact.is_locked(locked) or pdf_redact.is_locked(pdf_redact.unlock(locked, "selftest")[0]):
+        raise RuntimeError("protect / unlock failed")
+
+
 def selftest_video(d: Path) -> None:
     """Video needs the bundled ffmpeg: make a 1 s clip with it, run each format, open each tool."""
     import subprocess
@@ -667,10 +689,11 @@ def selftest() -> int:
                       tools.AnnotateWindow(str(src), n), tools.RedactWindow(str(src), n),
                       tools.MetadataWindow(str(src), n), tools.CompressWindow([str(src)], n),
                       tools.ResizeWindow([str(src)], n), tools.ProtectWindow(str(pdf), n),
-                      SplitWindow(str(pdf), n)):
+                      SplitWindow(str(pdf), n), PdfRedactWindow(str(pdf), n)):
                 w.close()
             ToastStack().info("ok", "ok").dismiss()
             check_text_renders()
+            selftest_pdf(Path(d))
             selftest_video(Path(d))
         print("SELFTEST OK")
         return 0

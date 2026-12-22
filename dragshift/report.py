@@ -118,6 +118,12 @@ def summarize(action: str, srcs: list, outs: list, extra: str = "") -> Result:
     if name == "Annotate":
         return Result("Annotated", f"{extra} · {o0.name}" if extra else o0.name, outs, srcs)
 
+    if name == "Unlock":
+        return Result("Password removed", o0.name, outs, srcs, good="unlocked")
+
+    if name == "Redact" and category(src) == "pdf":
+        return Result("Redacted", f"{extra} · {o0.name}" if extra else o0.name, outs, srcs, good="text removed")
+
     if name == "Redact":
         return Result("Redacted", f"{extra} · {o0.name}" if extra else o0.name, outs, srcs,
                       good="burned into pixels")
