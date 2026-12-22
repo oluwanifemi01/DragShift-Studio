@@ -21,6 +21,7 @@ DEFAULTS = {
     "output": "next",
     "jpg_quality": 90,
     "pdf_dpi": 200,
+    "video_hw": False,
     "trigger": "shift",
     "welcomed": False,
 }
@@ -47,7 +48,7 @@ class Settings:
         self.apply()
 
     def apply(self):
-        for k in ("output", "jpg_quality", "pdf_dpi"):
+        for k in ("output", "jpg_quality", "pdf_dpi", "video_hw"):
             CONFIG[k] = self.get(k)
 
 
@@ -108,7 +109,7 @@ class SettingsWindow(GlassWindow):
     changed = Signal()
 
     def __init__(self, settings: Settings):
-        super().__init__("Settings", size=(520, 470))
+        super().__init__("Settings", size=(520, 530))
         self.s = settings
         grid = QGridLayout()
         grid.setHorizontalSpacing(14)
@@ -157,6 +158,14 @@ class SettingsWindow(GlassWindow):
         self.dpi = combo(DPIS, self.s.get("pdf_dpi"))
         self.dpi.currentIndexChanged.connect(lambda _: self._save("pdf_dpi", self.dpi.currentData()))
         grid.addWidget(self.dpi, r, 1)
+        r += 1
+
+        self.hw = QCheckBox("Save videos faster (bigger files)")
+        self.hw.setToolTip("Uses this computer's graphics hardware when it can. Files are larger at the same quality.\n"
+                           "“Fit a size limit” always uses the slower, more exact way.")
+        self.hw.setChecked(self.s.get("video_hw"))
+        self.hw.toggled.connect(lambda on: self._save("video_hw", on))
+        grid.addWidget(self.hw, r, 1)
         r += 1
 
         if IS_WIN or IS_MAC or IS_LINUX:

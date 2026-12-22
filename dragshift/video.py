@@ -13,10 +13,11 @@ import tempfile
 import threading
 from contextlib import contextmanager
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 from typing import Callable, Iterator
 
-from .util import UserError, file_size, human_size, sibling
+from .util import CONFIG, UserError, file_size, human_size, sibling
 
 TARGETS = ["MP4", "WEBM", "MOV", "GIF", "MP3", "M4A"]
 EXT = {"MP4": ".mp4", "WEBM": ".webm", "MOV": ".mov", "GIF": ".gif", "MP3": ".mp3", "M4A": ".m4a"}
@@ -242,6 +243,9 @@ def run(args: list[str], ctl: Control, duration: float) -> None:
     if ctl.cancelled:
         raise Cancelled()
     if rc != 0:
+        again = _without_hardware(args)      # e.g. a size or colour format the chip can't take
+        if again:
+            return run(again, ctl, duration)
         raise UserError(_friendly("".join(err)))
     ctl.report(1.0)
 
@@ -276,8 +280,56 @@ def scale_filter(height: int | None, info: Info) -> str:
     return EVEN
 
 
-def h264(crf: int, vf: str, preset: str = "medium") -> list[str]:
-    return ["-vf", vf, "-c:v", "libx264", "-preset", preset, "-crf", str(crf), "-pix_fmt", "yuv420p"]
+def _software(crf: int) -> list[str]:
+    return ["-c:v", "libx264", "-preset", "medium", "-crf", str(crf), "-pix_fmt", "yuv420p"]
+
+
+def _hardware(name: str, crf: int) -> list[str]:
+    """The graphics chip's encoder at roughly the quality x264 gives for `crf`."""
+    options = {
+        "h264_videotoolbox": ["-q:v", str(max(1, min(100, round(121 - 2.6 * crf)))), "-allow_sw", "0"],
+        "h264_nvenc": ["-preset", "p5", "-rc", "vbr", "-cq", str(crf + 1), "-b:v", "0"],
+        "h264_qsv": ["-global_quality", str(crf + 1)],
+        "h264_amf": ["-rc", "cqp", "-qp_i", str(crf), "-qp_p", str(crf + 2)],
+    }[name]
+    return ["-c:v", name, *options, "-pix_fmt", "yuv420p"]
+
+
+@lru_cache(maxsize=1)
+def hardware_encoder() -> str | None:
+    """The first hardware H.264 encoder that really works here (found by encoding a few frames)."""
+    names = ["h264_videotoolbox"] if sys.platform == "darwin" else ["h264_nvenc", "h264_qsv", "h264_amf"]
+    for name in names:
+        try:
+            r = subprocess.run([ffmpeg_exe(), "-hide_banner", "-nostdin", "-loglevel", "error", "-f", "lavfi", "-i",
+                                "testsrc2=size=640x360:rate=30", "-frames:v", "12", *_hardware(name, 20), "-f", "null", "-"],
+                               capture_output=True, timeout=20, **_popen_kw())
+            if r.returncode == 0:
+                return name
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+    return None
+
+
+def h264_codec(crf: int) -> list[str]:
+    """Encoder settings: the graphics chip when the user turned that on, otherwise x264."""
+    name = hardware_encoder() if CONFIG.get("video_hw") else None
+    return _hardware(name, crf) if name else _software(crf)
+
+
+def h264(crf: int, vf: str) -> list[str]:
+    return ["-vf", vf, *h264_codec(crf)]
+
+
+def _without_hardware(args: list[str]) -> list[str] | None:
+    """The same job for x264, or None if it wasn't using the graphics chip."""
+    for crf in range(52):
+        for name in ("h264_videotoolbox", "h264_nvenc", "h264_qsv", "h264_amf"):
+            hw = _hardware(name, crf)
+            for i in range(len(args) - len(hw) + 1):
+                if args[i:i + len(hw)] == hw:
+                    return [*args[:i], *_software(crf), *args[i + len(hw):]]
+    return None
 
 
 def aac(info: Info, kbps: int = 160) -> list[str]:
@@ -430,6 +482,42 @@ def trim(src: str | Path, ctl: Control, start: float, end: float, precise: bool 
             codec += MP4_FLAGS
     with writing(out) as tmp:
         run([*seek, *codec, str(tmp)], ctl, length)
+    return [out]
+
+
+def tidy_sections(sections: list[tuple[float, float]], duration: float) -> list[tuple[float, float]]:
+    """In order, inside the video, overlaps joined, slivers under 0.05 s dropped."""
+    out: list[tuple[float, float]] = []
+    for a, b in sorted((max(0.0, a), min(b, duration)) for a, b in sections):
+        if out and a <= out[-1][1] + 0.001:
+            out[-1] = (out[-1][0], max(out[-1][1], b))
+        elif b - a >= 0.05:
+            out.append((a, b))
+    return out
+
+
+def keep_sections(src: str | Path, ctl: Control, sections: list[tuple[float, float]]) -> list[Path]:
+    """Keep several parts of a video and close the gaps, in one pass and cut on exact frames."""
+    src = Path(src)
+    info = probe(src)
+    if not info.has_video:
+        raise UserError("This file has no picture to cut.")
+    keep = tidy_sections(sections, info.duration)
+    if not keep:
+        raise UserError("That would cut out the whole video.")
+    n, parts = len(keep), []
+    for i, (a, b) in enumerate(keep):
+        parts.append(f"[0:v:0]trim=start={a:.3f}:end={b:.3f},setpts=PTS-STARTPTS[v{i}]")
+        if info.has_audio:
+            parts.append(f"[0:a:0]atrim=start={a:.3f}:end={b:.3f},asetpts=PTS-STARTPTS[a{i}]")
+    streams = "".join(f"[v{i}]" + (f"[a{i}]" if info.has_audio else "") for i in range(n))
+    parts.append(f"{streams}concat=n={n}:v=1:a={int(info.has_audio)}[vj]" + ("[a]" if info.has_audio else ""))
+    parts.append(f"[vj]{EVEN}[v]")
+    sound = ["-map", "[a]", *_audio_for_compress(info, 160)] if info.has_audio else ["-an"]
+    out = sibling(src, "Trimmed", ext=mp4_ext(src))
+    with writing(out) as tmp:
+        run(["-i", str(src), "-filter_complex", ";".join(parts), "-map", "[v]", *h264_codec(18), *sound, *MP4_FLAGS,
+             str(tmp)], ctl, sum(b - a for a, b in keep))
     return [out]
 
 
