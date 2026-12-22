@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import subprocess
 import time
 import traceback
 from pathlib import Path
@@ -60,6 +61,19 @@ def make_pdf(path: Path, img: Path, pages=3, title="Report"):
     doc.save(path)
 
 
+def make_media(folder: Path, prefix=""):
+    """Two matching 2 s clips and a song, made with the app's own ffmpeg."""
+    from dragshift.video import ffmpeg_exe
+
+    def ff(*args):
+        subprocess.run([ffmpeg_exe(), "-hide_banner", "-loglevel", "error", "-y", *map(str, args)], check=True)
+
+    for name, hz in (("ClipA", 440), ("ClipB", 660)):
+        ff("-f", "lavfi", "-i", "testsrc2=size=640x360:rate=25", "-f", "lavfi", "-i", f"sine=frequency={hz}",
+           "-t", "2", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", folder / f"{prefix}{name}.mp4")
+    ff("-f", "lavfi", "-i", "sine=frequency=330", "-t", "3", folder / f"{prefix}Song.mp3")
+
+
 def make_files(folder: Path, prefix=""):
     folder.mkdir(exist_ok=True)
     make_photo(folder / f"{prefix}Photo.jpg")
@@ -80,13 +94,13 @@ def snapshot(folder: Path) -> set[str]:
 
 
 def new_files(folder: Path, before: set[str], timeout=15) -> list[Path]:
-    """New files (ignoring in-progress '.~*.part'), once their sizes stop changing."""
+    """New files (ignoring hidden in-progress files), once their sizes stop changing."""
     end = time.time() + timeout
 
     def current():
         now = snapshot(folder) - before
         return {n: (folder / n).stat().st_size for n in now
-                if (folder / n).is_file() and not Path(n).name.startswith(".~")}
+                if (folder / n).is_file() and not Path(n).name.startswith(".")}
     while time.time() < end:
         a = current()
         if a:
@@ -114,6 +128,7 @@ def stash(folder: Path, before: set[str]):
 
 
 SOURCES = ["Photo.jpg", "Second.jpg", "Graphic.png", "Report.pdf", "Appendix.pdf", "Letter.docx", "Notes.txt"]
+MEDIA = ["ClipA.mp4", "ClipB.mp4", "Song.mp3"]      # only in the Explorer folder
 
 
 def restore_sources(folder: Path):
@@ -128,6 +143,9 @@ def restore_sources(folder: Path):
             if stray is not None and stray.exists():
                 stray.unlink()
         make_files(folder, prefix)
+        time.sleep(1.0)
+    if folder == EXP and any(not (folder / n).exists() for n in MEDIA):
+        make_media(folder)
         time.sleep(1.0)
     # stray copies of Explorer files dropped on the desktop
     for n in SOURCES:
@@ -334,6 +352,12 @@ def drive_meta_all():
     wk.click_title(w, "Remove all metadata")
 
 
+def drive_join():
+    w = tool_win("Join videos.*")
+    time.sleep(1.0)
+    wk.click_title(w, "Join 2 videos")
+
+
 def drive_split():
     w = tool_win("Split PDF.*")
     time.sleep(0.6)                 # the pages box has focus when the window opens
@@ -486,6 +510,17 @@ def v_extract(outs, srcs):
     return f"{len(outs)} image(s) in {outs[0].parent.name}/"
 
 
+def v_media(ext, seconds, picture=True):
+    def v(outs, srcs):
+        from dragshift.video import probe
+        out = next(o for o in outs if o.suffix.lower() == ext)
+        info = probe(out)
+        assert abs(info.duration - seconds) < 0.5, f"{info.duration:.1f}s, expected {seconds}s"
+        assert info.has_video == picture and info.has_audio, "wrong streams"
+        return f"{out.name} · {info.duration:.1f}s"
+    return v
+
+
 def v_combined(outs, srcs):
     assert pdf_pages(outs[0]) == len(srcs)
     return f"{len(srcs)} images → {pdf_pages(outs[0])}-page PDF"
@@ -543,6 +578,7 @@ def main():
     shutil.rmtree(EXP, ignore_errors=True)
     shutil.rmtree(STASH, ignore_errors=True)
     make_files(EXP)
+    make_media(EXP)
     make_files(DESK, "D-")
     app = wk.start_app()
     time.sleep(5)
@@ -588,6 +624,11 @@ def main():
         run("PDF Metadata", "explorer", ["Report.pdf"], "Tools", "Metadata", v_pdf_meta, drive_meta_all)
         run("Merge 2 PDFs", "explorer", ["Appendix.pdf", "Report.pdf"], "Tools", "Merge", v_merged,
             select_extra=True)
+        # ---- video and audio
+        run("MP4 → MOV", "explorer", ["ClipA.mp4"], "Convert", "MOV", v_media(".mov", 2))
+        run("MP3 → WAV", "explorer", ["Song.mp3"], "Convert", "WAV", v_media(".wav", 3, picture=False))
+        run("Join 2 videos", "explorer", ["ClipA.mp4", "ClipB.mp4"], "Tools", "Join", v_media(".mp4", 4),
+            drive_join, select_extra=True)
         # ---- second launch with a file (Send To / right-click path)
         run_ipc("Send To → PNG", "Photo.jpg", "PNG", v_format("PNG", ".png"))
         # ---- from the Desktop

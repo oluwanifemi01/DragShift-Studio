@@ -35,7 +35,8 @@ sys.modules.setdefault("winkit", _wk)
 sys.modules.setdefault("pyautogui", types.ModuleType("pyautogui"))
 import dragshift.convert  # noqa: E402,F401  (HEIC support for verifiers)
 from e2e_windows import (make_files, img_ok, v_format, v_pages_to_images,  # noqa: E402
-                         v_pdf_n, v_rotated, v_pdf_compress, v_merged, v_protected)
+                         v_pdf_n, v_rotated, v_pdf_compress, v_merged, v_protected,
+                         v_media, make_media)
 
 OUT = ROOT / "e2e_linux_out"
 (OUT / "shots").mkdir(parents=True, exist_ok=True)
@@ -180,7 +181,7 @@ def new_files(folder, before, timeout=15):
 
     def current():
         return {n: (folder / n).stat().st_size for n in snapshot(folder) - before
-                if (folder / n).is_file() and not Path(n).name.startswith(".~")}
+                if (folder / n).is_file() and not Path(n).name.startswith(".")}
     while time.time() < end:
         a = current()
         if a:
@@ -339,6 +340,7 @@ def main():
     shutil.rmtree(BASE, ignore_errors=True)
     BASE.mkdir(parents=True, exist_ok=True)
     make_files(BASE / "src", "D-")
+    make_media(BASE / "src", "D-")
     cfg = Path.home() / ".config" / "DragShift"
     cfg.mkdir(parents=True, exist_ok=True)
     (cfg / "DragShift.conf").write_text("[General]\nwelcomed=true\n")
@@ -378,6 +380,10 @@ def main():
         run("Metadata: remove all (Enter)", ["D-Photo.jpg"], "Tools", "Metadata", v_no_meta, enter_after())
         run("PDF Protect (password)", ["D-Report.pdf"], "Tools", "Protect", v_protected,
             enter_after(2.0, text="keywest2026\tkeywest2026"))
+        run("MP4 → MOV", ["D-ClipA.mp4"], "Convert", "MOV", v_media(".mov", 2))
+        run("MP3 → WAV", ["D-Song.mp3"], "Convert", "WAV", v_media(".wav", 3, picture=False))
+        run("Join 2 videos (window, Enter)", ["D-ClipA.mp4", "D-ClipB.mp4"], "Tools", "Join", v_media(".mp4", 4),
+            enter_after(3.0))
         open_with_test()
     except Exception:
         log("ABORTED\n" + traceback.format_exc())
