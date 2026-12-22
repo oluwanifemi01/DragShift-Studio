@@ -19,5 +19,6 @@ It is based on [DragShift](https://github.com/llamaboi55/DragShift) by llamaboi5
 | [pillow-heif](https://github.com/bigcat88/pillow_heif) (includes LGPL libheif and codec libraries) | BSD-3-Clause | https://github.com/bigcat88/pillow_heif |
 | [NumPy](https://numpy.org) | BSD-3-Clause and others | https://github.com/numpy/numpy |
 | [python-docx](https://github.com/python-openxml/python-docx) | MIT | https://github.com/python-openxml/python-docx |
+| [fontTools](https://github.com/fonttools/fonttools) | MIT | https://github.com/fonttools/fonttools |
 | [lxml](https://lxml.de) | BSD-3-Clause | https://github.com/lxml/lxml |
 | [Python](https://www.python.org) | PSF-2.0 | https://github.com/python/cpython |

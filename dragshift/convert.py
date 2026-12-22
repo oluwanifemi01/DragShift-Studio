@@ -69,6 +69,17 @@ def open_pdf(path: str | Path):
     return doc
 
 
+def make_upright(doc) -> None:
+    """Bake page rotation in, so text, boxes and previews all share one coordinate system."""
+    turned = [p for p in doc if p.rotation]
+    # hand-drawn comments can't be turned along with the page, so make them part of it first
+    fixed = (fitz.PDF_ANNOT_LINE, fitz.PDF_ANNOT_POLY_LINE, fitz.PDF_ANNOT_POLYGON, fitz.PDF_ANNOT_INK)
+    if any(a.type[0] in fixed for p in turned for a in p.annots() or []):
+        doc.bake(annots=True, widgets=False)
+    for n in [p.number for p in turned]:
+        doc[n].remove_rotation()
+
+
 def flatten(im: Image.Image, bg=(255, 255, 255)) -> Image.Image:
     if im.mode == "RGBA":
         base = Image.new("RGB", im.size, bg)

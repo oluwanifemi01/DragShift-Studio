@@ -20,8 +20,9 @@ from .settings import Settings, SettingsWindow, WelcomeWindow, TRIGGERS
 from .toasts import ToastStack
 from . import audio, tools_audio
 from . import tools_video_edit, video_edit
-from . import pdf_redact
+from . import pdf_redact, pdf_text
 from .tools_pdf import SplitWindow
+from .tools_pdf_edit import PdfEditWindow
 from .tools_pdf_redact import PdfRedactWindow, UnlockWindow
 from .trigger import DragShiftWatcher
 from .util import UserError, category, file_size, human_size, keep, release
@@ -37,14 +38,14 @@ IPC_NAME = ipc_name()
 GLYPHS = {"Compress": "⇲", "Metadata": "ⓘ", "Redact": "▮", "Crop": "⌗", "Edit": "☼",
           "Annotate": "✎", "Add BG": "▣", "Resize": "⤢", "Split": "✂", "Rotate": "⟳",
           "Merge": "⧉", "Protect": "⚿", "Extract": "⧈", "Trim": "✂", "GIF": "∞", "Mute": "⊘",
-          "Frame": "◫", "Volume": "♫", "Join": "⊕", "Unlock": "⚷"}
+          "Frame": "◫", "Volume": "♫", "Join": "⊕", "Unlock": "⚷", "Edit text": "¶"}
 
 HINTS = {
     "Compress": "Shrink file size", "Metadata": "View · remove GPS", "Redact": "Hide private info",
     "Crop": "Trim to a ratio", "Edit": "Light · colour · rotate", "Annotate": "Arrows · text · steps",
     "Add BG": "Gradient backdrop", "Resize": "Change dimensions", "Split": "Pick pages · ranges",
     "Rotate": "Turn pages 90°", "Merge": "Join into one PDF", "Protect": "Add a password",
-    "Extract": "Save embedded images", "Unlock": "Remove the password",
+    "Extract": "Save embedded images", "Unlock": "Remove the password", "Edit text": "Click words and type",
 }
 FORMAT_HINTS = {"JPG": "Small, universal", "PNG": "Lossless · transparency", "WEBP": "Smallest for web",
                 "HEIC": "iPhone format", "TIFF": "Print · archival", "AVIF": "Next-gen, tiny",
@@ -66,7 +67,7 @@ AUDIO_HINTS = {"Compress": "Shrink · fit a size limit", "Trim": "Cut start and 
                "Volume": "Even out · louder · quieter"}
 AUDIO_FORMAT_HINTS = {"MP3": "Plays everywhere", "M4A": "Apple · smaller", "WAV": "Uncompressed",
                       "FLAC": "Lossless, smaller than WAV", "OGG": "Open format"}
-PDF_TOOLS = ["Redact", "Compress", "Split", "Rotate", "Protect", "Extract", "Metadata"]
+PDF_TOOLS = ["Edit text", "Redact", "Compress", "Split", "Rotate", "Protect", "Extract", "Metadata"]
 PDF_TOOLS_MANY = ["Merge", "Compress", "Split", "Rotate", "Extract"]     # the others open one file at a time
 
 
@@ -317,8 +318,8 @@ class DragShiftApp(QObject):
                 self.submit("tool:Merge", paths, lambda: [imaging.merge_pdfs(paths)], "Merging…")
             elif name == "Metadata":
                 self.open_window(tools.MetadataWindow(paths[0], self.notify, is_pdf=True))
-            elif name in ("Protect", "Redact", "Unlock") or (name == "Split" and len(paths) == 1):
-                window = {"Protect": tools.ProtectWindow, "Redact": PdfRedactWindow, "Unlock": UnlockWindow,
+            elif name in ("Protect", "Redact", "Unlock", "Edit text") or (name == "Split" and len(paths) == 1):
+                window = {"Protect": tools.ProtectWindow, "Redact": PdfRedactWindow, "Unlock": UnlockWindow, "Edit text": PdfEditWindow,
                           "Split": SplitWindow}[name]
                 try:
                     self.open_window(window(paths[0], self.notify))
@@ -622,6 +623,12 @@ def selftest_pdf(d: Path) -> None:
     out = pdf_redact.redact(d / "r.pdf", pdf_redact.find_text(pages, "jane roe"), [])[0]
     if pdf_redact.read_pages(out)[0].text.split() != ["Pay", "50", "dollars"]:
         raise RuntimeError("redaction removed the wrong text")
+    doc = pdf_text.PdfText(d / "r.pdf")
+    if doc.edit(0, 0, "Pay Jane Roe 550 dollars").font != "original":
+        raise RuntimeError("the PDF's own font was not reused")
+    if pdf_redact.read_pages(doc.save()[0])[0].text.strip() != "Pay Jane Roe 550 dollars":
+        raise RuntimeError("the PDF text edit was not saved")
+    doc.close()
     locked = imaging.protect_pdf(out, "selftest")
     if not pdf_redact.is_locked(locked) or pdf_redact.is_locked(pdf_redact.unlock(locked, "selftest")[0]):
         raise RuntimeError("protect / unlock failed")
@@ -689,7 +696,8 @@ def selftest() -> int:
                       tools.AnnotateWindow(str(src), n), tools.RedactWindow(str(src), n),
                       tools.MetadataWindow(str(src), n), tools.CompressWindow([str(src)], n),
                       tools.ResizeWindow([str(src)], n), tools.ProtectWindow(str(pdf), n),
-                      SplitWindow(str(pdf), n), PdfRedactWindow(str(pdf), n)):
+                      SplitWindow(str(pdf), n), PdfRedactWindow(str(pdf), n),
+                      PdfEditWindow(str(pdf), n)):
                 w.close()
             ToastStack().info("ok", "ok").dismiss()
             check_text_renders()
