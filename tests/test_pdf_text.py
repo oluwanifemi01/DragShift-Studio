@@ -138,6 +138,17 @@ def test_small_change_leaves_the_other_lines_alone(tmp_path):
     assert sum(a != b for a, b in zip(lines, after)) == 1 and len(after) == len(lines)
 
 
+def test_replacing_the_first_word_of_a_line_keeps_it_on_that_line(tmp_path):
+    d = PdfText(subset_font_pdf(tmp_path / "Long.pdf", (LONG,)))
+    lines = [ln.text.strip() for ln in d.paragraphs(0)[0].lines]
+    for n in range(1, len(lines)):
+        word = lines[n].split()[0]
+        wanted = [*lines[:n], lines[n].replace(word, word[::-1], 1), *lines[n + 1:]]
+        d.edit(0, 0, " ".join(wanted))
+        assert [ln.text.strip() for ln in d.paragraphs(0)[0].lines] == wanted
+        d.undo()
+
+
 def test_running_into_other_text_is_reported(tmp_path):
     d = PdfText(subset_font_pdf(tmp_path / "Long.pdf", ("The report made changes.", "A separate paragraph.")))
     i = index(d, "report made")
