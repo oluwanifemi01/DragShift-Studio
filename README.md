@@ -14,7 +14,7 @@ DragShift Studio is meant to be the safer habit: **everything happens on your ow
 
 - **Your files are never uploaded.** Every conversion and edit, video and audio included, runs locally; ffmpeg ships inside the app. There's no account, no cloud service and no analytics.
 - **Originals are never changed.** Results are saved next to the original as new files, and Undo moves them to the Trash.
-- **Privacy tools built in:** **Redact** burns black boxes into the pixels (not a removable layer), **Metadata** shows and strips camera details and GPS location from photos and author details from PDFs, and **Protect** adds an AES-256 password to a PDF.
+- **Privacy tools built in:** **Redact** removes the words or pixels themselves from PDFs and images (not a removable layer), **Metadata** shows and strips camera details and GPS location from photos and author details from PDFs, and **Protect** adds an AES-256 password to a PDF.
 - **Open source:** all the code is in this repository, so anyone can check what it does.
 
 The only time the app touches the internet is when you click a link yourself. For example, the **Metadata** tool's map button opens the photo's GPS location on OpenStreetMap in your browser, and that sends those coordinates to OpenStreetMap.
@@ -42,6 +42,8 @@ Video jobs show a **percentage** and a **Cancel** button. Cancelling stops at on
 - **Compress** with a quality preset (High 192 kbps, Balanced 128, Small 96, or **Voice**: 64 kbps mono for lectures and voice memos), or fit a size limit. MP3 stays MP3 and M4A stays M4A.
 - **Trim** on a waveform timeline. The sound is copied as-is, so there's no quality loss.
 - **Volume:** *Even out* brings the loudness to a standard level (like streaming apps do), or make it 3 or 6 dB louder or quieter. Louder never distorts, because peaks are held back.
+
+**Redact PDFs for real:** search for a name, number or phrase, detect emails, phone numbers, card numbers and US Social Security numbers, or drag boxes over anything else. The words are deleted from the file, not just covered, and every saved copy is reopened and checked. Document details, attachments, comments under a box and hidden text are removed too. Detection can miss things, so look over each page before you share it. **Unlock** saves a copy of a password-protected PDF without its password, if you know it.
 
 **PDF Split, your way:** click page thumbnails or type ranges like `1-3, 7, 10-` (`10-` means page 10 to the end). Save one PDF per range, or all the chosen pages in one PDF in the order you typed. You can also split every N pages, or into single pages.
 
@@ -123,7 +125,7 @@ You can also right-click a file → **DragShift…**, use **Send to → DragShif
 | File | Convert to | Tools |
 |---|---|---|
 | Images (JPG, PNG, WEBP, HEIC, AVIF, TIFF, BMP, GIF, ICO) | Any of those, or PDF. Several images become one combined PDF | **Compress** (by quality or to a target size such as "under 500 KB", with a before/after preview, several files at once) · **Resize** · **Crop** (ratios, live pixel size, rotate) · **Edit** (Auto, light/colour, rotate, flip, B&W, hold to compare) · **Annotate** (arrows, boxes, numbered steps, text, marker) · **Redact** · **Add BG** · **Metadata** (camera, date, GPS location with a map link; remove location only or remove everything) |
-| PDF | JPG or PNG (one per page), DOCX, TXT | Compress · **Split** (pick pages by clicking thumbnails or typing ranges like `1-3, 7, 10-`, saved as one PDF per range or all in one; or every N pages; or every page) · Rotate · Merge (drop several) · **Protect** (AES-256 password) · **Extract images** · Metadata |
+| PDF | JPG or PNG (one per page), DOCX, TXT | **Redact** (search, detect private details, or draw boxes; the text is really removed) · Compress · **Split** (pick pages by clicking thumbnails or typing ranges like `1-3, 7, 10-`, saved as one PDF per range or all in one; or every N pages; or every page) · Rotate · Merge (drop several) · **Protect** (AES-256 password) / **Unlock** (with the password) · **Extract images** · Metadata |
 | Word (.docx) | PDF (uses Microsoft Word if it's installed, otherwise a built-in renderer), TXT | — |
 | Text (.txt, .md, .csv…) | PDF, DOCX | — |
 | Video (MP4, MOV, MKV, WEBM, AVI, M4V…) | MP4, WEBM, MOV, **GIF** (first 20 s), **MP3** / **M4A** (just the sound). MP4 ↔ MOV is instant when the codecs allow | **Compress** (by quality, or to fit a size limit such as 10 MB for Discord or 25 MB for email; picks a sensible resolution) · **Trim** (thumbnail timeline with handles; instant, or exact-frame) · **Edit** (rotate, flip, crop to 16:9 / 9:16 / 1:1 / 4:5, speed, colour, fades, remove sound) · **Join** (drop several; reorder, then join into one) · **Resize** (1080p, 720p, 480p…) · **GIF** (pick the clip, frame rate and width) · **Mute** · **Frame** (save a still as PNG) |
