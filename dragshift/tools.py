@@ -518,7 +518,7 @@ class AddBgWindow(ToolWindow):
     def _full_scale(self) -> float:
         return max(1.0, max(self.full_size) / 1000)
 
-    def render(self):
+    def render_preview(self):
         k = max(self.small.size) / max(self.full_size)
         out = imaging.add_background(self.small, self._params(k * self._full_scale()))
         pm = QPixmap.fromImage(qimage_from_pil(out))
@@ -974,7 +974,7 @@ class EditWindow(ToolWindow):
         a.resize_pct = self.size_sl.value() if resize else 100
         return a
 
-    def render(self):
+    def render_preview(self):
         out = self.small if self.comparing else imaging.apply_adjust(self.small, self._collect(False))
         pm = QPixmap.fromImage(qimage_from_pil(out))
         self.preview.setPixmap(pm.scaled(self.preview.size() - QSize(10, 10), Qt.KeepAspectRatio,

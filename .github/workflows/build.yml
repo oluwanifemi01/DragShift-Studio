@@ -50,7 +50,10 @@ jobs:
         run: |
           foreach ($exe in @("dist\DragShift\DragShift.exe", "dist\DragShift.exe")) {
             $p = Start-Process -FilePath $exe -ArgumentList "--selftest" -Wait -PassThru
-            if ($p.ExitCode -ne 0) { throw "Self-test failed for $exe ($($p.ExitCode))" }
+            if ($p.ExitCode -ne 0) {
+              Get-Content "$env:LOCALAPPDATA\DragShift\log.txt" -Tail 40 -ErrorAction SilentlyContinue
+              throw "Self-test failed for $exe ($($p.ExitCode))"
+            }
             "Self-test passed: $exe"
           }
           "{0:N1} MB portable" -f ((Get-Item dist\DragShift.exe).Length / 1MB)

@@ -45,7 +45,7 @@ def test_join_window_reorders_and_saves(qapp, tmp_path):
     assert w.list.item(0).icon().isNull() is False               # thumbnails arrived
     assert "instantly" in w.detail.text()
     w.list.setCurrentRow(1)
-    w.move(-1)                                                   # B first
+    w.shift_clip(-1)                                                   # B first
     assert [p.name for p in w.order()] == ["B.mp4", "A.mp4"]
     w.save()
     (action, outs, _), = notes.calls
