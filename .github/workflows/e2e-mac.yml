@@ -63,6 +63,9 @@ jobs:
           git commit -qm "macOS E2E results ${GITHUB_SHA} (${{ matrix.os }})" || true
           git push -f origin $B
 
+      - name: Fail if any scenario failed
+        run: python -c "import json,sys; r=json.load(open('/tmp/o/results.json')); f=[x['name'] for x in r if x['status']!='PASS']; print(len(r)-len(f),'/',len(r),'passed', f); sys.exit(1 if f or not r else 0)"
+
   # macOS 26 (Tahoe): menu labels must render (issue #5). Screenshots of the menu from the
   # released build (before) and from this commit (after) go to the mac26-output branch.
   labels-macos-26:
