@@ -5,6 +5,8 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import importlib
 import pkgutil
+import subprocess
+import sys
 
 import pytest
 from PySide6.QtWidgets import QApplication, QWidget
@@ -49,3 +51,10 @@ def test_join_window_can_be_placed_on_screen(tmp_path, monkeypatch):
     monkeypatch.setattr(w.liquid, "capture_at", lambda *_: None)
     monkeypatch.setattr("dragshift.platform_mac.activate", lambda: None, raising=False)
     w.present()
+
+
+def test_selftest_opens_every_tool():
+    """The check each packaged build runs: every library, every tool window, every format."""
+    r = subprocess.run([sys.executable, "-m", "dragshift", "--selftest"], capture_output=True, text=True, timeout=180,
+                       env={**os.environ, "QT_QPA_PLATFORM": "offscreen"})
+    assert "SELFTEST OK" in r.stdout, r.stdout[-1500:] + r.stderr[-1500:]

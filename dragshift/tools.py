@@ -485,11 +485,11 @@ class AddBgWindow(ToolWindow):
         self.copy_btn.clicked.connect(self.copy)
         self.body.addLayout(self.footer("Save with Background", self.save, self.reset, [self.copy_btn]))
 
-        self._timer = QTimer(self, singleShot=True, interval=16, timeout=self.render)
+        self._timer = QTimer(self, singleShot=True, interval=16, timeout=self.render_preview)
         for s in (self.pad, self.rad, self.sha, self.ang):
             s.valueChanged.connect(lambda _: self._timer.start())
         self.asp.idClicked.connect(lambda _: self._timer.start())
-        self.render()
+        self.render_preview()
 
     @staticmethod
     def _swatch_css(cols: list[str]) -> str:
@@ -500,13 +500,13 @@ class AddBgWindow(ToolWindow):
 
     def _pick(self, cols):
         self.colors = cols
-        self.render()
+        self.render_preview()
 
     def _custom(self):
         c = QColorDialog.getColor(QColor(self.colors[0]), self, "Background colour")
         if c.isValid():
             self.colors = [c.name()]
-            self.render()
+            self.render_preview()
 
     def _params(self, scale: float) -> imaging.Background:
         return imaging.Background(colors=self.colors, angle=self.ang.value(),
@@ -535,7 +535,7 @@ class AddBgWindow(ToolWindow):
 
     def showEvent(self, e):
         super().showEvent(e)
-        QTimer.singleShot(0, self.render)
+        QTimer.singleShot(0, self.render_preview)
 
     def reset(self):
         self.pad.setValue(12); self.rad.setValue(24); self.sha.setValue(50); self.ang.setValue(135)
@@ -930,13 +930,13 @@ class EditWindow(ToolWindow):
         self.body.addLayout(row)
         self.body.addLayout(self.footer("Save", self.save, self.reset))
 
-        self._timer = QTimer(self, singleShot=True, interval=16, timeout=self.render)
+        self._timer = QTimer(self, singleShot=True, interval=16, timeout=self.render_preview)
         self._size_label()
-        self.render()
+        self.render_preview()
 
     def _compare(self, on: bool):
         self.comparing = on
-        self.render()
+        self.render_preview()
 
     def auto(self):
         a = imaging.auto_enhance(self.small)
@@ -955,14 +955,14 @@ class EditWindow(ToolWindow):
     def _rot(self, d):
         self.adj.rotate = (self.adj.rotate + d) % 360
         self._size_label()
-        self.render()
+        self.render_preview()
 
     def _flip(self, axis):
         if axis == "h":
             self.adj.flip_h = not self.adj.flip_h
         else:
             self.adj.flip_v = not self.adj.flip_v
-        self.render()
+        self.render_preview()
 
     def _collect(self, resize: bool) -> imaging.Adjust:
         f = lambda k: 1 + self.sl[k].value() / 100
@@ -987,7 +987,7 @@ class EditWindow(ToolWindow):
 
     def showEvent(self, e):
         super().showEvent(e)
-        QTimer.singleShot(0, self.render)
+        QTimer.singleShot(0, self.render_preview)
 
     def reset(self):
         for s in self.sl.values():
@@ -996,7 +996,7 @@ class EditWindow(ToolWindow):
         self.gray.setChecked(False)
         self.adj = imaging.Adjust()
         self._size_label()
-        self.render()
+        self.render_preview()
 
     def _summary(self) -> str:
         bits = [f"{k} {s.value():+d}" for k, s in self.sl.items() if s.value()]
